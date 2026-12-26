@@ -107,7 +107,7 @@ func (a *app) finishSleep() {
 	}
 	a.stopCrossfadeWatch()
 	a.cancelSleep()
-	a.save()
+	a.saveTransport()
 }
 func (a *app) checkSleep(now time.Time) {
 	if !a.sleepUntil.IsZero() && !now.Before(a.sleepUntil) {

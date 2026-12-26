@@ -84,9 +84,39 @@ func (p *pickerState) membership(pl playlist) (bool, bool) {
 		return v, false
 	}
 	count := 0
-	for _, k := range p.targets {
-		if slices.Contains(pl.Songs, k) {
-			count++
+	if len(p.targets) <= 8 {
+		// The usual single-track picker avoids allocating a playlist-sized
+		// map just to test one member.
+		for _, k := range p.targets {
+			if slices.Contains(pl.Songs, k) {
+				count++
+			}
+		}
+	} else if len(p.targets) < len(pl.Songs) {
+		// Build the smaller side, keeping duplicate target counts to preserve
+		// membership semantics. Delete on first match for duplicate songs.
+		targets := make(map[string]int, len(p.targets))
+		for _, k := range p.targets {
+			targets[k]++
+		}
+		for _, k := range pl.Songs {
+			if n := targets[k]; n != 0 {
+				count += n
+				delete(targets, k)
+			}
+			if len(targets) == 0 {
+				break
+			}
+		}
+	} else {
+		members := make(map[string]bool, len(pl.Songs))
+		for _, k := range pl.Songs {
+			members[k] = true
+		}
+		for _, k := range p.targets {
+			if members[k] {
+				count++
+			}
 		}
 	}
 	return count == len(p.targets), count > 0 && count < len(p.targets)
@@ -97,15 +127,27 @@ func (a *app) commitPicker() {
 		if !changed {
 			continue
 		}
-		for _, k := range a.targets {
-			if v {
-				if !slices.Contains(pl.Songs, k) {
-					pl.Songs = append(pl.Songs, k)
-				}
-			} else {
-				pl.Songs = slices.DeleteFunc(pl.Songs, func(x string) bool { return x == k })
+		if v {
+			// Preserve playlist order, existing duplicates (legacy states), and
+			// the selection's order for newly added tracks.
+			members := make(map[string]bool, len(pl.Songs)+len(a.targets))
+			for _, k := range pl.Songs {
+				members[k] = true
 			}
+			for _, k := range a.targets {
+				if !members[k] {
+					pl.Songs = append(pl.Songs, k)
+					members[k] = true
+				}
+			}
+		} else {
+			targets := make(map[string]bool, len(a.targets))
+			for _, k := range a.targets {
+				targets[k] = true
+			}
+			pl.Songs = slices.DeleteFunc(pl.Songs, func(k string) bool { return targets[k] })
 		}
+
 		exists := false
 		for i := range a.Lists {
 			if a.Lists[i].Name == pl.Name {

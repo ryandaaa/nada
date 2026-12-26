@@ -399,6 +399,7 @@ func (a *app) crossfadeEnded(p *audio.Player) bool {
 	a.file = nil
 	next.SetVolume(a.playVolume(key))
 	a.adoptPlayer(key, path, next)
+	a.save()
 	a.crossfadeWatch()
 	return true
 }

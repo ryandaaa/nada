@@ -56,3 +56,12 @@
 - Native diagnostic page via Settings > Library, inspect tracks without autoplay, reveal paths, light/dark. Changing the library or metadata invalidates the snapshot; leaving mid-scan cancels it.
 - Full suite 140 top-level tests and 21 targeted race tests passed; Go vet, module verification and native build passed. Actual native headless screenshots. No package shipped.
 - Next: Telegram transfer progress/offline downloads with explicit scope, search improvements, and large-library performance work.
+
+
+## Milestone 27 · 0.3.15
+- Unicode-aware compiled search: AND terms, quoted phrases, artist/album/albumartist/genre/year/format/source/liked filters in library, playlists, collections and command palette. Literal unknown prefixes; bounded input and field validation.
+- O(N+M) playlist Add Songs and bulk picker membership/commit, once-per-track normalized sorting with stable ordinal ties, optimized artist/album index, cached upcoming queue, command search results and visible list keys.
+- Exact-byte SHA-256 validation cache for known settings generations; still strictly validates unfamiliar data and newly generated state. Compact JSON. Small private transport.json position/volume checkpoint (16 KiB max), exact primary-byte generation and Last identity binding, streamed hash, atomic write, stale/corrupt sidecar ignored, blocked state protected. First/changed track uses full durable save, periodic clock and volume avoid rewriting full library.
+- Measured on shared EPYC 7763 VM, synthetic 50k tracks, median of three one-iteration runs: Add Songs 12.437s to 22.1ms; title sort 1.995s to 61.2ms; picker membership 11.33s to 7.11ms; cold collections 1.025s to 270ms. Full state save baseline 1.987s/420MB allocated, compact validated full path 0.685s/210MB; separate sidecar fixture 12.7ms/38KB, not a claim about physical hardware. Warm virtualized native list frame ~16ms. Rich collection search miss now slower than old literal-only search (133ms vs 84ms), room for improvement.
+- 156 top-level tests passed; 11 optional/environment-dependent skips. 24 focused race tests passed, Go vet, module integrity and native build passed. Actual native search screenshot. No package.
+- Next: asynchronous coalesced full-state writer and explicit Telegram offline transfers/progress; keep rollback-critical actions synchronous.

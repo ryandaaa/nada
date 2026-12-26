@@ -9,11 +9,15 @@ import (
 )
 
 type commandState struct {
-	commandOpen  bool
-	commandQuery string
-	commandIndex int
-	commandList  ui.ListState
-	priorVolume  float64
+	commandOpen                            bool
+	commandQuery                           string
+	commandIndex                           int
+	commandList                            ui.ListState
+	priorVolume                            float64
+	commandTrackQuery                      string
+	commandTrackLibrary, commandTrackLikes uint64
+	commandTrackKeys                       []string
+	commandTrackValid                      bool
 }
 
 type nadaCommand struct {
@@ -29,6 +33,7 @@ func (a *app) openCommands() {
 	a.commandQuery = ""
 	a.commandIndex = 0
 	a.commandList = ui.ListState{}
+	a.commandTrackValid = false
 }
 func (a *app) seekBy(delta time.Duration) {
 	pos := a.Position
@@ -43,7 +48,7 @@ func (a *app) changeVolume(v float64) {
 	if a.player != nil {
 		a.player.SetVolume(a.playVolume(a.Last))
 	}
-	a.save()
+	a.saveTransport()
 }
 func (a *app) toggleMute() {
 	if a.Volume > 0 {
@@ -161,15 +166,31 @@ func (a *app) commandResults() []nadaCommand {
 			break
 		}
 	}
-	if q != "" {
-		for _, k := range a.paths {
-			t, ok := a.songs[k]
-			if !ok || !strings.Contains(strings.ToLower(t.Title+" "+t.Artist+" "+t.Album), q) {
-				continue
+	if q != "" && len(out) < 12 {
+		query := compileLibrarySearch(a.commandQuery)
+		if !a.commandTrackValid || a.commandTrackQuery != a.commandQuery ||
+			a.commandTrackLibrary != a.collectionsEpoch || a.commandTrackLikes != a.searchEpoch {
+			a.commandTrackQuery = a.commandQuery
+			a.commandTrackLibrary, a.commandTrackLikes = a.collectionsEpoch, a.searchEpoch
+			a.commandTrackValid = true
+			a.commandTrackKeys = nil
+			if query.invalid == "" {
+				for _, k := range a.paths {
+					if t, ok := a.songs[k]; ok && query.matches(t, k, a.Likes[k]) {
+						a.commandTrackKeys = append(a.commandTrackKeys, k)
+						if len(a.commandTrackKeys) >= 12 {
+							break
+						}
+					}
+				}
 			}
-			out = append(out, nadaCommand{t.Title, t.Artist, "Nada", func() { a.inspectTrack(k) }})
-			if len(out) >= 12 {
-				break
+		}
+		for _, k := range a.commandTrackKeys {
+			if t, ok := a.songs[k]; ok {
+				out = append(out, nadaCommand{t.Title, t.Artist, "Nada", func() { a.inspectTrack(k) }})
+				if len(out) >= 12 {
+					break
+				}
 			}
 		}
 	}

@@ -37,7 +37,9 @@ func (r remote) Pause() *dbus.Error {
 		}
 	})
 }
-func (r remote) Stop() *dbus.Error { return r.do(func() { r.a.close(); r.a.Position = 0; r.a.save() }) }
+func (r remote) Stop() *dbus.Error {
+	return r.do(func() { r.a.close(); r.a.Position = 0; r.a.saveTransport() })
+}
 func safeMicros(us int64) time.Duration {
 	bound := int64(math.MaxInt64 / int64(time.Microsecond))
 	return time.Duration(max(-bound, min(bound, us))) * time.Microsecond

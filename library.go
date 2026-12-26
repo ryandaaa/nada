@@ -62,6 +62,8 @@ type settings struct {
 	Position                    time.Duration
 }
 type app struct {
+	queueViewCache
+	searchEpoch uint64
 	libraryHealthState
 	artworkLoader
 	stateStore stateStore
@@ -76,7 +78,7 @@ type app struct {
 	lyricManual  bool
 	lyricMessage string
 	tint         ui.Color
-	trackKey     string
+	trackKey     visibleTrackKey
 	visibleKeys  []string
 	cached       bool
 	tg           tgState
@@ -136,7 +138,26 @@ func (a *app) save() {
 	}
 
 }
-func (a *app) saveTransport() { cached := a.cached; a.save(); a.cached = cached }
+func (a *app) saveTransport() {
+	if a.dir == "" {
+		return
+	}
+	if a.player != nil {
+		a.syncGapless()
+		a.Position = a.trackPosition()
+	}
+	if !a.stateStore.transportReady(a.Last) {
+		// First checkpoint or a different track needs a full durable
+		// generation. Ordinary seek/volume/clock updates do not.
+		cached := a.cached
+		a.save()
+		a.cached = cached
+		return
+	}
+	if err := a.stateStore.saveTransport(a.dir, a.Last, a.Position, a.Volume); err != nil {
+		a.msg = err.Error()
+	}
+}
 func readTrack(path string) (t track) {
 	t.Title = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 	f, e := os.Open(path)
@@ -287,8 +308,14 @@ func (a *app) current() *playlist {
 	}
 	return nil
 }
+
+type visibleTrackKey struct {
+	page, source, query, sort string
+	adding, reverse           bool
+}
+
 func (a *app) visible() []string {
-	key := a.page + "\x00" + a.source + "\x00" + a.query
+	key := visibleTrackKey{a.page, a.source, a.query, a.sortBy, a.adding, a.reverse}
 	if a.cached && key == a.trackKey {
 		return a.visibleKeys
 	}
@@ -299,7 +326,8 @@ func (a *app) visible() []string {
 }
 func (a *app) filter() []string {
 	src := a.paths
-	if p := a.current(); p != nil {
+	p := a.current()
+	if p != nil {
 		if !a.adding && len(p.Songs) > 0 {
 			src = p.Songs
 		}
@@ -314,25 +342,43 @@ func (a *app) filter() []string {
 	} else if a.page == "Home" && len(a.Recent) > 0 {
 		src = a.Recent
 	}
-	q := strings.ToLower(strings.TrimSpace(a.query))
-	var out []string
-	for _, k := range src {
-		if p := a.current(); p != nil && a.adding && slices.Contains(p.Songs, k) {
-			continue
-		}
-		t, ok := a.songs[k]
-		if a.source == "Telegram" && !strings.HasPrefix(k, "tg:") || a.source == "Local" && strings.HasPrefix(k, "tg:") {
-			continue
-		}
-		if !ok || a.page == "Liked Songs" && !a.Likes[k] {
-			continue
-		}
-		if q == "" || strings.Contains(strings.ToLower(t.Title+" "+t.Artist+" "+t.Album), q) {
-			out = append(out, k)
+	q := compileLibrarySearch(a.query)
+	if q.invalid != "" {
+		return nil
+	}
+	var members map[string]bool
+	if p != nil && a.adding && len(p.Songs) > 0 {
+		members = make(map[string]bool, len(p.Songs))
+		for _, k := range p.Songs {
+			members[k] = true
 		}
 	}
-	if a.page == "Home" && len(out) == 0 && len(src) > 0 && len(a.paths) > 0 && q == "" {
-		out = slices.Clone(a.paths)
+	match := func(keys []string) []string {
+		capacity := len(keys)
+		if !q.empty() || a.source != "" || a.page == "Liked Songs" || members != nil {
+			capacity = min(capacity, 256)
+		}
+		out := make([]string, 0, capacity)
+		for _, k := range keys {
+			if members[k] {
+				continue
+			}
+			t, ok := a.songs[k]
+			if a.source == "Telegram" && !strings.HasPrefix(k, "tg:") || a.source == "Local" && strings.HasPrefix(k, "tg:") {
+				continue
+			}
+			if !ok || a.page == "Liked Songs" && !a.Likes[k] {
+				continue
+			}
+			if q.matches(t, k, a.Likes[k]) {
+				out = append(out, k)
+			}
+		}
+		return out
+	}
+	out := match(src)
+	if a.page == "Home" && len(out) == 0 && len(a.Recent) > 0 && len(a.paths) > 0 && q.empty() {
+		out = match(a.paths)
 	}
 	a.sortTracks(out)
 	return out
@@ -355,6 +401,8 @@ func (a *app) nav(page string) {
 	a.list = ui.ListState{}
 }
 func (a *app) like(k string) {
+	a.searchEpoch++
+	a.collectionsSearchKind = ""
 	a.pop = k
 	a.popAt = time.Now()
 	if a.Likes[k] {
@@ -459,7 +507,6 @@ func (a *app) adoptPlayer(k, path string, p *audio.Player) {
 	now := time.Now()
 	a.recordStart(k, now)
 	a.appendHistory(k, now)
-	a.save()
 }
 
 func (a *app) bindPlayerEnd(p *audio.Player) {
@@ -556,7 +603,7 @@ func (a *app) toggle() {
 		a.player.Pause()
 		a.stopGaplessWatch()
 		a.stopCrossfadeWatch()
-		a.save()
+		a.saveTransport()
 	} else {
 		if r := a.gaplessActive(); r != nil && (r.finished || a.player.Position() >= a.player.Duration()) {
 			a.start(a.Last)

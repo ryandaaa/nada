@@ -72,6 +72,7 @@ func shuffledKeys(keys []string) []string {
 }
 
 func (a *app) resetQueue(keys []string, start string) {
+	a.invalidateQueueView()
 	a.detachGapless()
 	a.queueEpoch++
 	a.Queue = uniqueQueueKeys(keys)
@@ -92,6 +93,7 @@ func (a *app) resetQueue(keys []string, start string) {
 }
 
 func (a *app) syncShuffleOrder() {
+	a.invalidateQueueView()
 	base := uniqueQueueKeys(a.Queue)
 	if len(base) != len(a.Queue) {
 		a.Queue = base
@@ -134,6 +136,7 @@ func (a *app) syncShuffleOrder() {
 }
 
 func (a *app) setShuffle(on bool) {
+	a.invalidateQueueView()
 	if a.Shuffle != on {
 		a.detachGapless()
 	}
@@ -193,6 +196,7 @@ func (a *app) nextQueueKey(delta int, automatic bool) (string, bool) {
 			// at least one other track is available. Last remains valid
 			// until the controller commits the selected candidate.
 			others := slices.DeleteFunc(slices.Clone(order), func(k string) bool { return k == a.Last })
+			a.invalidateQueueView()
 			a.ShuffleOrder = append(shuffledKeys(others), a.Last)
 			order = a.ShuffleOrder
 			current = len(order) - 1
@@ -252,6 +256,7 @@ func moveQueueEnd(order []string, key string) []string {
 }
 
 func (a *app) enqueueNext(key string) bool {
+	a.invalidateQueueView()
 	a.detachGapless()
 	if !a.queueTrackAvailable(key) || key == a.Last {
 		return false
@@ -266,6 +271,7 @@ func (a *app) enqueueNext(key string) bool {
 }
 
 func (a *app) enqueueAppend(key string) bool {
+	a.invalidateQueueView()
 	a.detachGapless()
 	if !a.queueTrackAvailable(key) || key == a.Last {
 		return false
@@ -297,6 +303,7 @@ func movedQueueReference(order []string, from, to int) []string {
 }
 
 func (a *app) reorderUpcoming(from, to string) bool {
+	a.invalidateQueueView()
 	a.detachGapless()
 	if a.queueEmpty || from == to || !a.queueTrackAvailable(from) || !a.queueTrackAvailable(to) {
 		return false
@@ -338,6 +345,7 @@ func (a *app) queueUndoToken(keys []string, clearing bool) queueClearUndo {
 }
 
 func (a *app) deleteQueuedKeys(keys []string) {
+	a.invalidateQueueView()
 	set := make(map[string]bool, len(keys))
 	for _, k := range keys {
 		set[k] = true
@@ -348,6 +356,7 @@ func (a *app) deleteQueuedKeys(keys []string) {
 }
 
 func (a *app) clearPlaybackQueue() queueClearUndo {
+	a.invalidateQueueView()
 	a.detachGapless()
 	if a.queueEmpty {
 		return queueClearUndo{}
@@ -361,6 +370,7 @@ func (a *app) clearPlaybackQueue() queueClearUndo {
 }
 
 func (a *app) removeQueueReference(key string) (queueClearUndo, bool) {
+	a.invalidateQueueView()
 	a.detachGapless()
 	if key == "" || key == a.Last {
 		return queueClearUndo{}, false
@@ -423,6 +433,7 @@ func mergeQueueUndo(current, oldOrder, restore []string) []string {
 }
 
 func (a *app) undoClearPlaybackQueue(token queueClearUndo) bool {
+	a.invalidateQueueView()
 	a.detachGapless()
 	if !token.valid || token.epoch != a.queueEpoch {
 		return false

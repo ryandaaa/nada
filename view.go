@@ -185,7 +185,7 @@ func (s screen) content() {
 		ui.Column(c).Grow(1).Basis(0).Padding(20, 32, 10).Gap(16).Children(func() {
 			ui.Row(c).Margin(0, -8, 0, 0).AlignItems(ui.Center).Gap(10).Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Gap(5).Grow(1).Basis(0).Height(45).Padding(0, 16).Background(s.soft).Radius(24).Children(func() {
-					ui.Icon(c, symbols["Search"]).Size(18, 18).TextColor(s.mut)
+					ui.Icon(c, symbols["Search"]).Size(18, 18).TextColor(s.mut).Tooltip(librarySearchHelp)
 					input := ui.TextInput(c.Key("search:"+s.page), &s.query).Label("Search music").Placeholder("Search songs, artists, albums").Font("Onest").TextColor(s.ink).Grow(1).Background(s.soft).BorderWidth(0)
 					if s.page == "Search" {
 						input.AutoFocus()
@@ -201,6 +201,11 @@ func (s screen) content() {
 				s.button("Command", "", false, s.openCommands)
 				s.button("Theme", "", false, func() { s.Dark = !s.Dark; s.ThemeMode = ""; s.save() })
 			})
+			if q := compileLibrarySearch(s.query); q.invalid != "" {
+				s.text(q.invalid).TextColor(s.mut)
+			} else if s.page == "Search" && q.empty() {
+				s.text("Try artist:\"Name\" or year:2025 or format:flac").FontSize(12).TextColor(s.mut)
+			}
 			if s.scanning {
 				s.text("Reading music folder…")
 			} else if s.msg != "" {

@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -18,14 +20,20 @@ const statePrimary = "state.json"
 const statePrevious = "state.previous.json"
 
 type stateStore struct {
-	warning string
-	blocked bool
+	warning   string
+	blocked   bool
+	baseHash  [sha256.Size]byte
+	baseKnown bool
+	baseLast  string
+	validated [2][sha256.Size]byte
+	known     [2]bool
 }
 
 type stateGeneration struct {
 	value settings
 	bytes []byte
 	kind  string // missing, valid, corrupt, inaccessible
+	hash  [sha256.Size]byte
 }
 
 // Reject duplicate (including case-insensitive) object keys. encoding/json
@@ -99,6 +107,13 @@ func decodeState(data []byte, defaults settings) (settings, error) {
 }
 
 func readStateGeneration(path string, defaults settings) stateGeneration {
+	return readStateGenerationKnown(path, defaults, nil)
+}
+
+// Only the save path needs bytes but not decoded settings. Exact-byte
+// fingerprints of validated generations avoid repeating expensive token
+// walks. Loading always decodes, even if the bytes match a previous load.
+func readStateGenerationKnown(path string, defaults settings, store *stateStore) stateGeneration {
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return stateGeneration{kind: "missing"}
@@ -122,42 +137,85 @@ func readStateGeneration(path string, defaults settings) stateGeneration {
 	if err != nil {
 		return stateGeneration{kind: "inaccessible"}
 	}
+	if len(b) > maxStateBytes {
+		return stateGeneration{kind: "corrupt"}
+	}
+	hash := sha256.Sum256(b)
+	if store != nil && store.isValidated(hash) {
+		return stateGeneration{bytes: b, kind: "valid", hash: hash}
+	}
 	value, err := decodeState(b, defaults)
 	if err != nil {
 		return stateGeneration{kind: "corrupt"}
 	}
-	return stateGeneration{value: value, bytes: b, kind: "valid"}
+	return stateGeneration{value: value, bytes: b, kind: "valid", hash: hash}
+}
+
+func (s *stateStore) isValidated(hash [sha256.Size]byte) bool {
+	for i, h := range s.validated {
+		if s.known[i] && h == hash {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *stateStore) remember(current, previous stateGeneration) {
+	for i, g := range []stateGeneration{current, previous} {
+		s.known[i] = g.kind == "valid"
+		s.validated[i] = g.hash
+	}
+}
+func (s *stateStore) bind(hash [sha256.Size]byte, last string) {
+	s.baseHash, s.baseLast, s.baseKnown = hash, last, true
+}
+func (s *stateStore) fingerprint() (string, bool) {
+	if !s.baseKnown {
+		return "", false
+	}
+	return hex.EncodeToString(s.baseHash[:]), true
 }
 
 func loadStateStore(dir string, defaults settings) (settings, stateStore) {
 	if dir == "" {
 		return defaults, stateStore{}
 	}
+	info, err := os.Lstat(dir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) || err == nil && !info.IsDir() {
+		return defaults, stateStore{warning: "Settings directory is not safe to use.", blocked: true}
+	}
 	current := readStateGeneration(filepath.Join(dir, statePrimary), defaults)
 	prev := readStateGeneration(filepath.Join(dir, statePrevious), defaults)
+	var s stateStore
+	s.remember(current, prev)
+	pick := func(g stateGeneration) (settings, stateStore) {
+		s.bind(g.hash, g.value.Last)
+		return s.applyTransport(dir, g.value), s
+	}
 	if current.kind == "valid" {
 		if prev.kind == "inaccessible" {
-			return current.value, stateStore{warning: "Settings backup is inaccessible. Saving is paused to protect it.", blocked: true}
+			s.warning, s.blocked = "Settings backup is inaccessible. Saving is paused to protect it.", true
 		}
-		return current.value, stateStore{}
+		return pick(current)
 	}
 	if prev.kind == "valid" {
 		if current.kind == "inaccessible" {
-			return prev.value, stateStore{warning: "Recovered previous settings. Saving is paused until the original file is accessible.", blocked: true}
+			s.warning, s.blocked = "Recovered previous settings. Saving is paused until the original file is accessible.", true
+		} else if current.kind == "missing" {
+			s.warning = "Recovered previous settings because the current file was missing."
+		} else {
+			s.warning = "Recovered previous settings. The damaged original will be preserved before saving."
 		}
-		if current.kind == "missing" {
-			return prev.value, stateStore{warning: "Recovered previous settings because the current file was missing."}
-		}
-		return prev.value, stateStore{warning: "Recovered previous settings. The damaged original will be preserved before saving."}
+		return pick(prev)
 	}
 	if current.kind == "missing" && prev.kind == "missing" {
-		// A crash during the first-ever save may leave the only copy here.
 		if _, err := os.Lstat(filepath.Join(dir, "state.tmp")); !errors.Is(err, os.ErrNotExist) {
-			return defaults, stateStore{warning: "An unfinished settings file exists. Saving is paused to protect it.", blocked: true}
+			s.warning, s.blocked = "An unfinished settings file exists. Saving is paused to protect it.", true
 		}
-		return defaults, stateStore{}
+		return defaults, s
 	}
-	return defaults, stateStore{warning: "Could not recover settings. Defaults are temporary; saving is paused to protect the original files.", blocked: true}
+	s.warning, s.blocked = "Could not recover settings. Defaults are temporary; saving is paused to protect the original files.", true
+	return defaults, s
 }
 
 func stateDirectorySync(dir string) error {
@@ -239,11 +297,15 @@ func (s *stateStore) save(dir string, value settings) error {
 	if s.blocked {
 		return s.fail("Settings saving is paused to protect previous data.")
 	}
-	data, err := json.MarshalIndent(value, "", "  ")
+	data, err := json.Marshal(value)
 	if err != nil || len(data) > maxStateBytes {
 		return s.fail("Settings are too large or invalid; previous settings are safe.")
 	}
-	if _, err = decodeState(data, settings{}); err != nil {
+	hash := sha256.Sum256(data)
+	if !s.isValidated(hash) {
+		_, err = decodeState(data, settings{})
+	}
+	if err != nil {
 		return s.fail("Settings validation failed; previous settings are safe.")
 	}
 	if err = os.MkdirAll(dir, 0700); err != nil {
@@ -254,7 +316,7 @@ func (s *stateStore) save(dir string, value settings) error {
 		return s.fail("Settings directory is not safe to use.")
 	}
 	currentPath, prevPath := filepath.Join(dir, statePrimary), filepath.Join(dir, statePrevious)
-	current, prev := readStateGeneration(currentPath, settings{}), readStateGeneration(prevPath, settings{})
+	current, prev := readStateGenerationKnown(currentPath, settings{}, s), readStateGenerationKnown(prevPath, settings{}, s)
 	if current.kind == "inaccessible" || prev.kind == "inaccessible" ||
 		(current.kind != "valid" && prev.kind != "valid" && (current.kind != "missing" || prev.kind != "missing")) {
 		s.blocked = true
@@ -275,6 +337,11 @@ func (s *stateStore) save(dir string, value settings) error {
 		return s.fail("Could not prepare settings write.")
 	}
 	if current.kind == "valid" && prev.kind == "valid" && bytes.Equal(current.bytes, data) {
+		if err := s.invalidateTransport(dir, hash, value.Last); err != nil {
+			return s.fail("Could not invalidate previous transport checkpoint.")
+		}
+		s.remember(current, prev)
+		s.bind(hash, value.Last)
 		return nil
 	}
 	if err = writeStateTemp(tmp, data); err != nil {
@@ -314,9 +381,23 @@ func (s *stateStore) save(dir string, value settings) error {
 		}
 		s.warning = "Recovered settings; the damaged original was preserved."
 	}
+	// A sidecar may still refer to these exact bytes, including a
+	// generation reached again by reverting settings. Invalidate it
+	// only after backup preparation succeeds, before committing.
+	if err := s.invalidateTransport(dir, hash, value.Last); err != nil {
+		return s.fail("Could not invalidate previous transport checkpoint.")
+	}
 	if err = os.Rename(tmp, currentPath); err != nil {
 		return s.fail("Could not replace current settings.")
 	}
+	// The rename succeeded: update bound generation even if directory
+	// sync fails. Any subsequent transport write verifies disk identity.
+	backup := prev
+	if current.kind == "valid" {
+		backup = current
+	}
+	s.remember(stateGeneration{kind: "valid", hash: hash}, backup)
+	s.bind(hash, value.Last)
 	if err = stateDirectorySync(dir); err != nil {
 		s.warning = "Settings written, but disk synchronization could not be verified."
 		// Rename succeeded; reporting a failed transaction would make callers

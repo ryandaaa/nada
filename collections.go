@@ -106,7 +106,9 @@ func (a *app) invalidateCollections() {
 	// Keep the active-load count until prior goroutines have completed.
 }
 func compareCollectionInt(a, b int) int {
-	if a == b {
+	// All non-positive values mean missing. Treating two different negative
+	// values as "greater" in both directions invalidates a sort comparator.
+	if a <= 0 && b <= 0 || a == b {
 		return 0
 	}
 	if a <= 0 {
@@ -120,29 +122,31 @@ func compareCollectionInt(a, b int) int {
 	}
 	return 1
 }
-func (a *app) compareCollectionTracks(kind, k, l string) int {
-	t, u := a.songs[k], a.songs[l]
+
+type collectionSortRecord struct {
+	key, album, owner, title string
+	disc, number             int
+}
+
+func compareCollectionTracks(kind string, t, u collectionSortRecord) int {
 	if kind == "Artists" {
-		if c := strings.Compare(collectionText(t.Album), collectionText(u.Album)); c != 0 {
+		if c := strings.Compare(t.album, u.album); c != 0 {
 			return c
 		}
-		if c := strings.Compare(collectionText(artistForAlbum(t)), collectionText(artistForAlbum(u))); c != 0 {
+		if c := strings.Compare(t.owner, u.owner); c != 0 {
 			return c
 		}
 	}
-	// Missing disc means disc 1 for normal single-disc records. Disc and
-	// track-number tags determine album playback order where available.
-	d, e := max(1, t.Disc), max(1, u.Disc)
-	if c := compareCollectionInt(d, e); c != 0 {
+	if c := compareCollectionInt(t.disc, u.disc); c != 0 {
 		return c
 	}
-	if c := compareCollectionInt(t.Number, u.Number); c != 0 {
+	if c := compareCollectionInt(t.number, u.number); c != 0 {
 		return c
 	}
-	if c := strings.Compare(collectionText(t.Title), collectionText(u.Title)); c != 0 {
+	if c := strings.Compare(t.title, u.title); c != 0 {
 		return c
 	}
-	return strings.Compare(k, l)
+	return strings.Compare(t.key, u.key)
 }
 
 func (a *app) buildCollections() {
@@ -152,14 +156,19 @@ func (a *app) buildCollections() {
 	a.collectionsIndex = map[collectionKey]*musicCollection{}
 	a.collectionsByKind = map[string][]*musicCollection{}
 	seen := make(map[string]bool, len(a.paths))
-	insert := func(k collectionKey, name, artist, trackKey string) {
+	// Normalize each source tag once and sort integer references to one
+	// scratch record per track. The previous comparator repeatedly copied
+	// track structs, looked up maps, and allocated lowercase strings.
+	rows := make([]collectionSortRecord, 0, len(a.paths))
+	members := map[*musicCollection][]int{}
+	insert := func(k collectionKey, name, artist string, i int) {
 		g := a.collectionsIndex[k]
 		if g == nil {
 			g = &musicCollection{key: k, name: name, artist: artist}
 			a.collectionsIndex[k] = g
 			a.collectionsByKind[k.Kind] = append(a.collectionsByKind[k.Kind], g)
 		}
-		g.tracks = append(g.tracks, trackKey)
+		members[g] = append(members[g], i)
 	}
 	for _, k := range a.paths {
 		if seen[k] {
@@ -171,30 +180,40 @@ func (a *app) buildCollections() {
 			continue
 		}
 		artist := artistForTrack(t)
-		insert(collectionKey{Kind: "Artists", Artist: collectionText(artist)}, collectionLabel(artist, "Unknown artist"), "", k)
 		owner, album := artistForAlbum(t), strings.TrimSpace(t.Album)
-		insert(collectionKey{Kind: "Albums", Artist: collectionText(owner), Album: collectionText(album)}, collectionLabel(album, "Unknown album"), collectionLabel(owner, "Unknown artist"), k)
+		ownerKey, albumKey := collectionText(owner), collectionText(album)
+		artistKey := ownerKey
+		if artist != owner {
+			artistKey = collectionText(artist)
+		}
+		i := len(rows)
+		rows = append(rows, collectionSortRecord{key: k, album: albumKey, owner: ownerKey, title: collectionText(t.Title), disc: max(1, t.Disc), number: t.Number})
+		insert(collectionKey{Kind: "Artists", Artist: artistKey}, collectionLabel(artist, "Unknown artist"), "", i)
+		insert(collectionKey{Kind: "Albums", Artist: ownerKey, Album: albumKey}, collectionLabel(album, "Unknown album"), collectionLabel(owner, "Unknown artist"), i)
 	}
 	for kind, groups := range a.collectionsByKind {
 		for _, g := range groups {
-			slices.SortFunc(g.tracks, func(l, r string) int { return a.compareCollectionTracks(kind, l, r) })
+			indices := members[g]
+			slices.SortFunc(indices, func(l, r int) int { return compareCollectionTracks(kind, rows[l], rows[r]) })
+			g.tracks = make([]string, len(indices))
+			for i, j := range indices {
+				g.tracks[i] = rows[j].key
+			}
 		}
 		slices.SortFunc(groups, func(l, r *musicCollection) int {
-			// Put missing names at the end, separately from a real group whose
-			// literal name happens to be "Unknown artist" or "Unknown album".
-			if kind == "Albums" && (l.key.Album == "") != (r.key.Album == "") {
-				if l.key.Album == "" {
+			// A group's normalized display name equals its key field except
+			// for the fallback unknown label, which always sorts last anyway.
+			lname, rname := l.key.Artist, r.key.Artist
+			if kind == "Albums" {
+				lname, rname = l.key.Album, r.key.Album
+			}
+			if (lname == "") != (rname == "") {
+				if lname == "" {
 					return 1
 				}
 				return -1
 			}
-			if kind == "Artists" && (l.key.Artist == "") != (r.key.Artist == "") {
-				if l.key.Artist == "" {
-					return 1
-				}
-				return -1
-			}
-			if c := strings.Compare(collectionText(l.name), collectionText(r.name)); c != 0 {
+			if c := strings.Compare(lname, rname); c != 0 {
 				return c
 			}
 			if c := strings.Compare(l.key.Artist, r.key.Artist); c != 0 {
@@ -229,34 +248,42 @@ func (a *app) collectionTitle(page string) string {
 }
 func (a *app) collectionGroups(kind, query string) []*musicCollection {
 	a.buildCollections()
-	q := collectionText(query)
-	if a.collectionsSearchKind == kind && a.collectionsSearchQuery == q {
+	key := strings.TrimSpace(query)
+	if a.collectionsSearchKind == kind && a.collectionsSearchQuery == key {
 		return a.collectionsSearchResults
 	}
 	groups := a.collectionsByKind[kind]
-	if q == "" {
+	q := compileLibrarySearch(query)
+	if q.empty() {
 		return groups
 	}
 	var out []*musicCollection
-	for _, g := range groups {
-		match := strings.Contains(collectionText(g.name+" "+g.artist), q)
-		if !match {
-			for _, k := range g.tracks {
-				t := a.songs[k]
-				if strings.Contains(collectionText(t.Title+" "+t.Artist+" "+t.Album+" "+t.AlbumArtist), q) {
-					match = true
-					break
-				}
+	if q.invalid == "" {
+		plain := true
+		for _, term := range q.terms {
+			if term.field != searchAny {
+				plain = false
+				break
 			}
 		}
-		if match {
-			out = append(out, g)
+		for _, g := range groups {
+			match := plain && q.matches(track{Title: g.name, Artist: g.artist, Album: g.name}, "", false)
+			if !match {
+				for _, k := range g.tracks {
+					if t, ok := a.songs[k]; ok && q.matches(t, k, a.Likes[k]) {
+						match = true
+						break
+					}
+				}
+			}
+			if match {
+				out = append(out, g)
+			}
 		}
 	}
-	a.collectionsSearchKind, a.collectionsSearchQuery, a.collectionsSearchResults = kind, q, out
+	a.collectionsSearchKind, a.collectionsSearchQuery, a.collectionsSearchResults = kind, key, out
 	return out
 }
-
 func (a *app) openCollection(g *musicCollection) {
 	if a.page == "Albums" || a.page == "Artists" {
 		a.collectionsReturnPage, a.collectionsReturnQuery = a.page, a.query

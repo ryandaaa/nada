@@ -404,7 +404,10 @@ func (s screen) findTracks(adding bool) {
 		prompt = "Search your library"
 	}
 	el := ui.TextInput(s.c, &s.query).Font("Onest").Placeholder(prompt).Label(prompt).Height(44).Padding(0, 18).Radius(22).Background(s.soft).BorderWidth(0).TextColor(s.ink)
-	el.FillWidth()
+	el.FillWidth().Tooltip(librarySearchHelp)
+	if q := compileLibrarySearch(s.query); q.invalid != "" {
+		s.text(q.invalid).FontSize(12).TextColor(s.mut)
+	}
 	if el.Changed() {
 		s.list.ScrollTo(1, ui.Start)
 	}
@@ -450,24 +453,49 @@ func (s screen) sortHeader() {
 	})
 }
 func (a *app) sortTracks(out []string) {
-	if a.sortBy == "" {
+	if a.sortBy == "" || len(out) < 2 {
 		return
 	}
-	slices.SortStableFunc(out, func(k, l string) int {
-		x, y := a.songs[k], a.songs[l]
-		if a.reverse {
-			x, y = y, x
-		}
+	// Normalize once per track instead of allocating and looking up map
+	// entries twice per comparison. Retain stable ordering for equal keys using original ordinals,
+	// including missing metadata and ties when sorting in reverse.
+	type sortEntry struct {
+		key, text string
+		duration  time.Duration
+		ordinal   int
+	}
+	rows := make([]sortEntry, len(out))
+	for i, k := range out {
+		t := a.songs[k]
+		row := sortEntry{key: k, ordinal: i}
 		switch a.sortBy {
 		case "Artist":
-			return strings.Compare(strings.ToLower(x.Artist), strings.ToLower(y.Artist))
+			row.text = strings.ToLower(t.Artist)
 		case "Album":
-			return strings.Compare(strings.ToLower(x.Album), strings.ToLower(y.Album))
+			row.text = strings.ToLower(t.Album)
 		case "Duration":
-			return cmp.Compare(x.Length, y.Length)
+			row.duration = t.Length
+		default:
+			row.text = strings.ToLower(t.Title)
 		}
-		return strings.Compare(strings.ToLower(x.Title), strings.ToLower(y.Title))
+		rows[i] = row
+	}
+	slices.SortFunc(rows, func(x, y sortEntry) int {
+		n := strings.Compare(x.text, y.text)
+		if a.sortBy == "Duration" {
+			n = cmp.Compare(x.duration, y.duration)
+		}
+		if n == 0 {
+			return cmp.Compare(x.ordinal, y.ordinal)
+		}
+		if a.reverse {
+			return -n
+		}
+		return n
 	})
+	for i, row := range rows {
+		out[i] = row.key
+	}
 }
 
 type songKey string

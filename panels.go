@@ -261,7 +261,7 @@ func reorder(items []string, from, to string) {
 	}
 	items[j] = from
 }
-func (a *app) upNext() []string { return a.upcomingKeys() }
+func (a *app) upNext() []string { return a.cachedUpcomingKeys() }
 func (s screen) queueView() {
 	c := s.c
 	if t, ok := s.songs[s.Last]; ok {

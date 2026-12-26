@@ -307,7 +307,7 @@ func (a *app) seekTo(pos time.Duration) {
 	} else {
 		a.Position = pos
 	}
-	a.save()
+	a.saveTransport()
 }
 func (s screen) lines() {
 	pos := s.Position
