@@ -60,9 +60,9 @@ func (s screen) home() {
 					}
 					if amount > 0 && (real || create) {
 						ui.Row(c).Absolute().Top(0).Left(0).Size(width, height).Background(ui.RGBA(0, 0, 0, .12*amount))
-						if real && len(pl.Songs) > 0 {
+						if real && (len(pl.Songs) > 0 || pl.SmartQuery != "") {
 							ui.Row(c).Absolute().Bottom(12).Right(12).Size(46, 46).Radius(23).Background(ui.Hex("#ffffff")).Opacity(amount).Center().Cursor(ui.CursorPointer).Label("Play " + pl.Name).OnClick(func() {
-								s.playCollection(pl.Songs, pl.Songs[0])
+								s.playSavedPlaylist(&pl)
 							}).Children(func() { ui.Icon(c, symbols["Play"]).Size(22, 22).TextColor(ui.Hex("#151921")) })
 						}
 					}

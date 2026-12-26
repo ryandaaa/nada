@@ -223,7 +223,14 @@ func readWaveform(ctx context.Context, path string) (data waveformData, err erro
 	if e != nil || !sameWaveFile(before, opened) {
 		return data, errWaveformChanged
 	}
-	d, _, e := audio.NewDecoder(waveReader{Context: ctx, r: f})
+	mp4Codec, e := validateAudioContainer(f)
+	if e != nil {
+		return data, e
+	}
+	d, format, e := audio.NewDecoder(waveReader{Context: ctx, r: f})
+	if e == nil && format == "mp4" && mp4Codec == "" {
+		e = errWaveformUnavailable
+	}
 	if e != nil {
 		if ctx.Err() != nil {
 			return data, ctx.Err()

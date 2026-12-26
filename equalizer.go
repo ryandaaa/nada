@@ -368,7 +368,14 @@ func openEQPlayer(path string, ctl *equalizerControl) (p *audio.Player, err erro
 			}
 		}
 	}()
-	d, _, err := audio.NewDecoder(f)
+	mp4Codec, err := validateAudioContainer(f)
+	if err != nil {
+		return nil, err
+	}
+	d, format, err := audio.NewDecoder(f)
+	if err == nil && format == "mp4" && mp4Codec == "" {
+		err = errors.New("MP4: unverified header")
+	}
 	if err != nil {
 		return nil, err
 	}

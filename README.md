@@ -6,7 +6,7 @@ Native desktop player built with Go and MyGo. Onest is embedded. The sidebar wor
 
 ## Debian 13 amd64
 
-For a downloaded package, run `sudo apt install ./nada_0.3.17_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. The optional folder watcher indexes changes automatically; Refresh forces a fresh metadata scan. An unchanged library can reuse its private metadata index at startup.
+For a downloaded package, run `sudo apt install ./nada_0.3.18_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. The optional folder watcher indexes changes automatically; Refresh forces a fresh metadata scan. An unchanged library can reuse its private metadata index at startup.
 
 If building from a checkout, install Go 1.27.3 or later and run
 
@@ -30,6 +30,8 @@ Run `sh packaging/debian.sh` on Debian to build the package in dist. The Linux d
 - Mature queue: repeat Off/All/One, persisted shuffle permutation without repeats within a cycle, original queue order retained on unshuffle, reorder only upcoming tracks, clear and undo without losing later additions. Off stops after the final track. Previous restarts the current track after three seconds.
 - A–B practice loop: temporarily mark a track-relative start/end in the expanded waveform, replay a real native decoder segment (minimum 250ms), clear on outside seek, skip, repeat or sleep activation. Works paused and at 0.75x in native clock tests; not persisted.
 - Explicit Telegram offline download, real byte/speed progress and cancellation; selecting the same track for play promotes that transfer, and stale completions never autoplay. Full download only, no progressive streaming.
+- Save a structured search as a custom smart playlist. The rule updates with your library; playback and M3U export take a snapshot. Portable Nada backup preserves the rule without media or account data.
+- Additional local codecs: AIFF/AIFC integer PCM (8/16/24/32-bit mono/stereo, NONE/twos/sowt) and ALAC/FLAC in nonfragmented M4A. Unsupported AAC/Opus and compressed AIFC are not advertised as supported; invalid new-format files are skipped and cached by stat.
 - Unicode-aware search: multiword terms, quoted phrases and metadata filters such as `artist:"Name"`, `genre:ambient`, `year:2025`, `format:flac`, `source:telegram`, `liked:yes`.
 - On-demand Library health review: bounded SHA-256 and size checks distinguish exact duplicate files from possible artist/title matches; no deletion or media modification.
 - Experimental opt-in gapless lossless playback: 2–12 compatible local WAV/FLAC tracks, one continuous decoded PCM timeline at 1×. Track-relative seek, history and queue edits remain independent; incompatible formats, DSP, shuffle/repeat and sleep timers use normal transitions. Physical audio output not yet verified.
@@ -57,7 +59,7 @@ Run `sh packaging/debian.sh` on Debian to build the package in dist. The Linux d
 - Now Playing prefers embedded art. Without it, the panel selects one of six bundled photographs and can fetch a cached Picsum replacement by numeric ID. No track details are sent for panel photos. Local only keeps the bundled photos.
 - Fullscreen online artwork is enabled by default. It sends artist and title to iTunes Search, then uses a numeric Picsum seed if needed. Images are cached locally. Choose Settings → Local only to disable lookups.
 
-- Search reads track title, artist and album. Local formats are MP3, FLAC, Ogg Vorbis and WAV. File names provide a fallback for missing tags.
+- Search matches title, artist, album, album artist, genre and structured filters. Local formats are MP3, FLAC, Ogg Vorbis, WAV, supported PCM AIFF/AIFC and lossless M4A (ALAC/FLAC). File names provide a fallback for missing tags.
 - Click a title to inspect it, or its row number/play icon to play its visible collection. The queue cycles. Repeat loops just the current song. Shuffle chooses a different next index when there is more than one item.
 - Click + beside Playlists to create a list. Use + on a row to choose playlists, then Done to apply. Ctrl and Shift select multiple songs. Open the floating overflow menu at the pointer for queue actions. Minus removes a reference from the list or queue and leaves the file in place.
 - Playlist cover and name scroll away, while search and sortable column headers pin to the top. Rename from the pencil next to the title. Use Cover on a playlist to select a PNG or JPEG. Drag the cover to reposition it. Keep the image at its original path.
@@ -85,7 +87,7 @@ Open Library → Manage Telegram → Connect Telegram, authenticate, and explici
 `go test -race ./...` runs the Go checks. Optional environment variables enable additional tests.
 
 - NADA_RENDER points to an existing directory for native headless renders. The screenshot fixture uses fictitious metadata and a one-second silent WAV. FIXTURES may point to the three sample photos named with prefixes 15196, 15005 and 14419. No music is included.
-- NADA_TEST_AUDIO points to a directory containing exactly four one-second silent test files, one of each format. Use a virtual audio output for tests.
+- NADA_TEST_AUDIO points to a directory containing exactly four silent test files (MP3, FLAC, Ogg Vorbis and WAV); additional codec tests generate their own temporary silent fixtures with FFmpeg when available. Use a virtual audio output for tests.
 - NADA_TDJSON enables the TDLib startup test without credentials.
 - NADA_TEST_DBUS=1 enables the MPRIS test inside an isolated session bus. For example, run `dbus-run-session -- env NADA_TEST_DBUS=1 go test -run TestMPRIS .`.
 

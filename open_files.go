@@ -160,7 +160,7 @@ func (a *app) restoreExplicitThenReload(initial []string) {
 	}()
 }
 func (a *app) chooseAudioFiles() {
-	paths, e := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.win, Title: "Open audio files", Multiple: true, Filters: []mygo.FileFilter{{Name: "Audio", Extensions: []string{"mp3", "flac", "ogg", "wav"}}}})
+	paths, e := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.win, Title: "Open audio files", Multiple: true, Filters: []mygo.FileFilter{{Name: "Audio", Extensions: []string{"mp3", "flac", "ogg", "wav", "aif", "aiff", "aifc", "m4a"}}}})
 	if e != nil {
 		a.msg = e.Error()
 		return

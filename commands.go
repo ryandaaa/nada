@@ -152,6 +152,7 @@ func (a *app) commandResults() []nadaCommand {
 		{"Playback settings", "", "Settings", func() { a.openSettings("Playback") }},
 		{"Keyboard shortcuts", "", "Settings", func() { a.openSettings("Shortcuts") }},
 		{"New playlist", "", "Add", func() { a.nav("New playlist") }},
+		{"New smart playlist", "", "Add", func() { a.openSmartCreation("") }},
 		{"Import playlist M3U", "", "Import", a.importM3U},
 		{"Toggle theme", "", "Theme", func() { a.Dark = !a.Dark; a.ThemeMode = ""; a.save() }},
 		{"Mute / unmute", "Ctrl M", "Volume", a.toggleMute},

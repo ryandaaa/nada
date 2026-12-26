@@ -45,6 +45,7 @@ type nadaBackup struct {
 }
 type backupPlaylist struct {
 	Name        string   `json:"name"`
+	SmartQuery  string   `json:"smartQuery,omitempty"`
 	Description string   `json:"description,omitempty"`
 	Songs       []string `json:"songs,omitempty"`
 	Cover       string   `json:"cover,omitempty"`
@@ -59,13 +60,25 @@ type backupTrack struct {
 type backupReport struct {
 	playlists, likes, edits, lyrics, offsets, assets      int
 	skippedRefs, skippedAssets, conflicts, duplicateLists int
+	smartPlaylists, renamedLists                          int
 }
 
 func (r backupReport) overview(verb string) string {
-	return fmt.Sprintf("%s %d playlists, %d liked tracks, %d metadata edits, %d lyric imports, %d lyric offsets, and %d included artwork/text files.", verb, r.playlists, r.likes, r.edits, r.lyrics, r.offsets, r.assets)
+	playlists := fmt.Sprintf("%d playlists", r.playlists)
+	if r.smartPlaylists > 0 {
+		playlists += fmt.Sprintf(" (%d smart)", r.smartPlaylists)
+	}
+	return fmt.Sprintf("%s %s, %d liked tracks, %d metadata edits, %d lyric imports, %d lyric offsets, and %d included artwork/text files.", verb, playlists, r.likes, r.edits, r.lyrics, r.offsets, r.assets)
 }
 func (r backupReport) detail() string {
-	return fmt.Sprintf("%d unavailable/nonlocal references and %d unavailable assets skipped. %d existing edits kept; %d identical playlists skipped.", r.skippedRefs, r.skippedAssets, r.conflicts, r.duplicateLists)
+	detail := fmt.Sprintf("%d unavailable/nonlocal references and %d unavailable assets skipped. %d existing edits kept; %d identical playlists skipped.", r.skippedRefs, r.skippedAssets, r.conflicts, r.duplicateLists)
+	if r.renamedLists > 0 {
+		detail += fmt.Sprintf(" %d name conflicts imported as separate playlists.", r.renamedLists)
+	}
+	if r.smartPlaylists > 0 {
+		detail += " Smart playlists contain their saved rules, not a snapshot of tracks."
+	}
+	return detail
 }
 
 // An archive carries only portable root-relative paths, not the old user's
@@ -176,6 +189,22 @@ func validBackupMetadata(m metadataOverride) bool {
 	return (m.Title == nil || strings.TrimSpace(*m.Title) != "") && (m.Year == nil || *m.Year >= 0 && *m.Year <= 9999) && (m.Disc == nil || *m.Disc >= 0 && *m.Disc <= 9999) && (m.Number == nil || *m.Number >= 0 && *m.Number <= 9999) && (m.Art == "" || validBackupArt(m.Art))
 }
 
+// Smart playlists are rule-only; a mixed static list and query is
+// ambiguous and rejected rather than silently losing stored track references.
+func validateSmartQuery(rule string) error {
+	if !backupText(rule, maxLibrarySearchBytes, true) {
+		return errors.New("Smart playlist rules must be one line, up to 4096 bytes.")
+	}
+	q := compileLibrarySearch(rule)
+	if q.invalid != "" {
+		return errors.New(q.invalid)
+	}
+	if q.empty() {
+		return errors.New("Enter a search rule for the smart playlist.")
+	}
+	return nil
+}
+
 // Validate the complete schema and all asset hashes before a merge plan is
 // built or any settings or files are changed. Total pixel decoding is also
 // bounded, so a tiny compressed image collection cannot expand without limit.
@@ -206,6 +235,9 @@ func validateNadaBackup(b nadaBackup) error {
 		name := strings.ToLower(strings.TrimSpace(p.Name))
 		if name == "" || names[name] || !backupText(p.Name, 1024, true) || !backupText(p.Description, 16<<10, false) || math.IsNaN(p.Offset) || math.IsInf(p.Offset, 0) || p.Offset < 0 || p.Offset > 1 || !validAsset(p.Cover, true) {
 			return errors.New("Invalid or duplicate playlist in backup.")
+		}
+		if p.SmartQuery != "" && (validateSmartQuery(p.SmartQuery) != nil || len(p.Songs) > 0) {
+			return errors.New("Invalid smart playlist rule or mixed static tracks in backup.")
 		}
 		names[name] = true
 		refCount += len(p.Songs)
@@ -358,7 +390,13 @@ func (a *app) buildNadaBackup() (nadaBackup, backupReport, error) {
 	}
 	refCount := 0
 	for _, p := range a.Lists {
-		pl := backupPlaylist{Name: p.Name, Description: a.Descriptions[p.Name], Offset: p.Offset}
+		pl := backupPlaylist{Name: p.Name, SmartQuery: p.SmartQuery, Description: a.Descriptions[p.Name], Offset: p.Offset}
+		if pl.SmartQuery != "" {
+			if validateSmartQuery(pl.SmartQuery) != nil || len(p.Songs) > 0 {
+				return b, report, errors.New("Cannot export a smart playlist with an invalid rule or static tracks.")
+			}
+			report.smartPlaylists++
+		}
 		if p.Cover != "" {
 			var e error
 			pl.Cover, e = addImage(p.Cover, "")
@@ -627,7 +665,7 @@ func (a *app) planBackupMerge(b nadaBackup) (backupMerge, error) {
 	}
 	for _, v := range b.Playlists {
 		name := strings.TrimSpace(v.Name)
-		candidate := playlist{Name: name, Offset: v.Offset, Cover: localBackupAssetPath(a.dir, v.Cover)}
+		candidate := playlist{Name: name, SmartQuery: v.SmartQuery, Offset: v.Offset, Cover: localBackupAssetPath(a.dir, v.Cover)}
 		seen := map[string]bool{}
 		for _, ref := range v.Songs {
 			k, ok := idx.resolve(ref)
@@ -647,7 +685,7 @@ func (a *app) planBackupMerge(b nadaBackup) (backupMerge, error) {
 			if !strings.EqualFold(existing.Name, name) && !strings.HasPrefix(strings.ToLower(existing.Name), strings.ToLower(name+" (Imported")) {
 				continue
 			}
-			if slices.Equal(existing.Songs, candidate.Songs) && existing.Cover == candidate.Cover && existing.Offset == candidate.Offset && p.descriptions[existing.Name] == v.Description {
+			if existing.SmartQuery == candidate.SmartQuery && slices.Equal(existing.Songs, candidate.Songs) && existing.Cover == candidate.Cover && existing.Offset == candidate.Offset && p.descriptions[existing.Name] == v.Description {
 				duplicate = true
 				break
 			}
@@ -657,6 +695,7 @@ func (a *app) planBackupMerge(b nadaBackup) (backupMerge, error) {
 			continue
 		}
 		if busyNames[strings.ToLower(name)] {
+			p.report.renamedLists++
 			candidate.Name = name + " (Imported)"
 			for i := 2; busyNames[strings.ToLower(candidate.Name)]; i++ {
 				candidate.Name = fmt.Sprintf("%s (Imported %d)", name, i)
@@ -669,6 +708,9 @@ func (a *app) planBackupMerge(b nadaBackup) (backupMerge, error) {
 		}
 		wantAsset(v.Cover)
 		p.report.playlists++
+		if candidate.SmartQuery != "" {
+			p.report.smartPlaylists++
+		}
 	}
 	for _, ref := range b.Likes {
 		k, ok := idx.resolve(ref)
@@ -918,7 +960,7 @@ func (a *app) importNadaBackup() {
 			a.backupError(e)
 			return
 		}
-		yes, e := a.backupMessage("Merge library backup", p.report.overview("Add"), p.report.detail()+"\nExisting playlists and edits are preserved. Matching tracks must be indexed in your current music folder.", []string{"Merge", "Cancel"})
+		yes, e := a.backupMessage("Merge library backup", p.report.overview("Add"), p.report.detail()+"\nExisting playlists and edits are preserved. Static tracks must be indexed in your current music folder; smart rules use the current library.", []string{"Merge", "Cancel"})
 		if e != nil {
 			a.backupError(e)
 			return

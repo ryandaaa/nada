@@ -183,6 +183,14 @@ func (s screen) content() {
 			ui.Column(c).Grow(1).Basis(0).Padding(22, 32, 12).Gap(16).Children(s.telegram)
 			return
 		}
+		if s.page == "New smart playlist" {
+			ui.Column(c).Grow(1).Basis(0).Padding(22, 32, 12).Gap(16).Children(s.smartCreatePage)
+			return
+		}
+		if s.page == "New playlist" {
+			ui.Column(c).Grow(1).Basis(0).Padding(22, 32, 12).Gap(16).Children(func() { s.extra() })
+			return
+		}
 		if s.page == "Settings" {
 			s.preferences()
 			return
@@ -225,6 +233,9 @@ func (s screen) content() {
 				return
 			}
 			if s.page == "Library" {
+				if s.unsupportedAudio > 0 {
+					s.text(fmt.Sprintf("%d files skipped: unsupported codec or invalid audio.", s.unsupportedAudio)).FontSize(12).TextColor(s.mut)
+				}
 				ui.Row(c).Gap(8).Children(func() {
 					s.sourceDropdown()
 					ui.Spacer(c)

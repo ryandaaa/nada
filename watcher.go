@@ -26,6 +26,7 @@ type libraryWatchRequest struct {
 }
 
 type libraryWatchResult struct {
+	unsupported             int
 	root                    string
 	generation              int
 	paths                   []string
@@ -50,7 +51,7 @@ func sameTrackFile(a, b fs.FileInfo) bool {
 
 func musicFile(path string) bool {
 	switch strings.ToLower(filepath.Ext(path)) {
-	case ".mp3", ".wav", ".ogg", ".flac":
+	case ".mp3", ".wav", ".ogg", ".flac", ".aif", ".aiff", ".aifc", ".m4a":
 		return true
 	}
 	return false
@@ -60,6 +61,15 @@ func musicFile(path string) bool {
 // index. If a directory cannot be read, abort rather than treating every
 // inaccessible track as deleted. Files that are being actively copied or
 // replaced during parsing keep their previous index entry until a later poll.
+
+func publishableTrack(path string, t track) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".aif", ".aiff", ".aifc", ".m4a":
+		return t.Length > 0
+	default:
+		return true
+	}
+}
 func updateLibraryIndex(ctx context.Context, root string, prior libraryIndex, force bool, read func(string) track) (libraryIndex, libraryWatchResult) {
 	result := libraryWatchResult{songs: map[string]track{}}
 	next := libraryIndex{}
@@ -154,6 +164,10 @@ func updateLibraryIndex(ctx context.Context, root string, prior libraryIndex, fo
 		return prior, libraryWatchResult{err: errors.New("music folder changed during scan")}
 	}
 	for path, entry := range next {
+		if !publishableTrack(path, entry.track) {
+			result.unsupported++
+			continue
+		}
 		result.paths = append(result.paths, path)
 		result.songs[path] = entry.track
 	}

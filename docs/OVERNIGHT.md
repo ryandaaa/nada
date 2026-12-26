@@ -80,3 +80,10 @@
 - Telegram management no longer shows a useless general search field.
 - Full exact source suite: 175 top-level tests passed, 8 targeted race tests passed, Go vet, module integrity and native build passed. Native headless A–B and Telegram preference screenshots, using silent fixture. No package.
 - Next: saved-query smart playlists with portable backup rules, additional genuinely supported PCM/ALAC formats, then platform build verification.
+
+
+## Milestone 30 · 0.3.18
+- Custom smart playlists from valid structured search queries (Save search or command palette), dynamically recompute after metadata, likes or library changes, editable rule/name/cover, cannot manually append/remove/reorder entries. Play and M3U export use concrete snapshots. Portable backup v1 additive smart-query field, validates and preserves rules, renames same-name static/smart conflicts instead of converting, idempotent imports even before indexing. Original audio files unchanged.
+- Additional real codecs: standard-library bounded AIFF/AIFC integer PCM parser (8/16/24/32-bit mono/stereo, NONE/twos/sowt), MyGo ALAC/FLAC in nonfragmented M4A. Actual decoded frame counts, seek, waveform and app playback tested with FFmpeg-generated silent fixtures. MP4 movie box bounds and codec validated before metadata/decode through opened file; unsupported AAC, invalid/compressed AIFF candidates omitted from playable index and stat-cached (reported skipped). Generic video MP4 indexing, AAC, Opus, HE-AAC not advertised; no new external decoder dependency.
+- Exact source suite 189 top-level tests passed; 20 focused codec/smart/backup race tests and 21 separate state/gapless race tests passed. Go vet, module integrity and native build passed. Exact source cross-build 5/5 Linux amd64/arm64, Windows amd64 GUI, macOS amd64/arm64, all Go 1.27.3 CGO=0 and verified executable headers. Not run on foreign platforms, no signing, bundles, installers or package publication.
+- Native smart playlist light/dark screenshots. Next: optional real source spectrum, folder/genre navigation, source-only GitHub Actions checks.

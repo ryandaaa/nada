@@ -33,6 +33,9 @@ func (s screen) openPicker(k string) {
 		return
 	}
 	for _, p := range s.Lists {
+		if p.SmartQuery != "" {
+			continue
+		}
 		if p.Name == s.LastList {
 			pick.pending = append([]playlist{p}, pick.pending...)
 		} else {
@@ -123,6 +126,9 @@ func (p *pickerState) membership(pl playlist) (bool, bool) {
 }
 func (a *app) commitPicker() {
 	for _, pl := range a.pending {
+		if pl.SmartQuery != "" || slices.ContainsFunc(a.Lists, func(current playlist) bool { return current.Name == pl.Name && current.SmartQuery != "" }) {
+			continue
+		}
 		v, changed := a.changes[pl.Name]
 		if !changed {
 			continue

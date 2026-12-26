@@ -32,7 +32,7 @@ func TestScreens(t *testing.T) {
 		if len(paths) > 0 {
 			cover = paths[0]
 		}
-		a.Lists = append(a.Lists, playlist{title, cover, a.paths[i : i+5], .5})
+		a.Lists = append(a.Lists, playlist{Name: title, Cover: cover, Songs: a.paths[i : i+5], Offset: .5})
 	}
 	render := func(name, page string, dark bool) {
 		a.nav(page)

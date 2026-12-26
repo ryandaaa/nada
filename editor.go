@@ -28,6 +28,9 @@ func (s screen) heading(title string) {
 	ui.Row(s.c).AlignItems(ui.Center).Height(38).Gap(10).Children(func() {
 		s.head(title)
 		ui.Spacer(s.c)
+		if s.page == "Search" && validateSmartQuery(strings.TrimSpace(s.query)) == nil {
+			s.action("Save search", func() { s.openSmartCreation(s.query) })
+		}
 		if len(s.selected) > 0 {
 			s.action(fmt.Sprintf("Add %d to playlist", len(s.selected)), func() { s.openPicker("") })
 			s.action("Edit metadata", func() { s.openMetadata("") })
@@ -58,7 +61,7 @@ func (s screen) choose(i int, k string) {
 	}
 }
 func (s screen) rowActions(k string) {
-	if p := s.current(); p != nil {
+	if p := s.current(); p != nil && p.SmartQuery == "" {
 		if s.adding || len(p.Songs) == 0 {
 			s.action("+ Add", func() {
 				if !slices.Contains(p.Songs, k) {
@@ -237,9 +240,11 @@ func (s screen) largeIcon(name string, size float32, active bool, fn func()) {
 func (s screen) playlistPage() {
 	p := s.current()
 	c := s.c
-	empty := len(p.Songs) == 0
-	adding := s.adding || empty
+	smart := p.SmartQuery != ""
+	empty := !smart && len(p.Songs) == 0
+	adding := !smart && (s.adding || empty)
 	ids := s.visible()
+	keys := s.playlistKeys(p)
 	// One virtualized scroll viewport: the cover/title are ordinary rows;
 	// the search and sort headers pin only when they reach the top.
 	s.list.Header = func(i int) bool { return i == 1 }
@@ -267,14 +272,15 @@ func (s screen) playlistPage() {
 							})
 							if !empty {
 								var d time.Duration
-								for _, k := range p.Songs {
-									d += s.songs[k].Length
+								if smart {
+									_, d = s.smartPlaylistMatches(p.SmartQuery)
+								} else {
+									for _, k := range keys {
+										d += s.songs[k].Length
+									}
 								}
 								ui.Row(c).Gap(14).Wrap().Children(func() {
-									meta := fmt.Sprintf("%d tracks", len(p.Songs))
-									if len(p.Songs) == 1 {
-										meta = "1 track"
-									}
+									meta := smartTrackCount(len(keys))
 									s.text(meta).TextColor(s.mut)
 									if d > 0 {
 										s.text(clock(d)).TextColor(s.mut)
@@ -291,6 +297,9 @@ func (s screen) playlistPage() {
 						s.button("Theme", "", false, func() { s.Dark = !s.Dark; s.ThemeMode = ""; s.save() })
 						s.playlistMenu(p)
 					})
+					if smart {
+						s.smartPlaylistRule(p)
+					}
 					if s.msg != "" {
 						s.text(s.msg).TextColor(s.mut)
 					}
@@ -317,17 +326,13 @@ func (s screen) playlistPage() {
 							})
 						})
 					}
-					if !empty {
+					if len(keys) > 0 {
 						ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
-							s.largeIcon("Play", 60, true, func() {
-								for _, k := range p.Songs {
-									if _, ok := s.songs[k]; ok {
-										s.playCollection(p.Songs, k)
-										return
-									}
-								}
-							})
+							s.largeIcon("Play", 60, true, func() { s.playSavedPlaylist(p) })
 							s.largeIcon("Shuffle", 48, s.Shuffle, s.changeShuffle)
+							if smart {
+								return
+							}
 							label := "Add songs"
 							if adding {
 								label = "Done"
@@ -442,7 +447,7 @@ func (s screen) sortHeader() {
 		})
 		ui.Row(c).Width(34)
 		col("Duration").Width(68)
-		if p := s.current(); p != nil {
+		if p := s.current(); p != nil && p.SmartQuery == "" {
 			if s.adding || len(p.Songs) == 0 {
 				ui.Row(c).Width(68)
 			} else {
@@ -505,7 +510,7 @@ type songKey string
 
 func (s screen) drag(row ui.Element, k string) {
 	p := s.current()
-	if p == nil || s.adding || s.query != "" || s.sortBy != "" {
+	if p == nil || p.SmartQuery != "" || s.adding || s.query != "" || s.sortBy != "" {
 		return
 	}
 	row.Drag(songKey(k))

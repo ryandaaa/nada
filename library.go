@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -25,6 +26,7 @@ type track struct {
 	Length               time.Duration
 }
 type playlist struct {
+	SmartQuery  string `json:",omitempty"`
 	Name, Cover string
 	Songs       []string
 	Offset      float64
@@ -62,6 +64,7 @@ type settings struct {
 	Position                    time.Duration
 }
 type app struct {
+	smartPlaylistState
 	abLoopState
 	appStateWriter
 	queueViewCache
@@ -105,6 +108,7 @@ type app struct {
 	pendingOpen                        []string
 	pendingOpenPlay                    bool
 	scanning                           bool
+	unsupportedAudio                   int
 }
 
 func newApp(dir string) *app {
@@ -178,6 +182,10 @@ func readTrack(path string) (t track) {
 	}
 	defer f.Close()
 	defer func() { recover() }()
+	mp4Codec, err := validateAudioContainer(f)
+	if err != nil {
+		return
+	}
 	if m, e := tag.ReadFrom(f); e == nil {
 		if m.Title() != "" {
 			t.Title = m.Title()
@@ -198,10 +206,22 @@ func readTrack(path string) (t track) {
 		}
 	}
 	f.Seek(0, 0)
-	if decoder, _, e := audio.NewDecoder(f); e == nil && decoder.SampleRate() > 0 && decoder.Len() > 0 {
+	if decoder, format, e := audio.NewDecoder(f); e == nil {
+		if closer, ok := decoder.(io.Closer); ok {
+			defer closer.Close()
+		}
+		if decoder.SampleRate() <= 0 || decoder.Len() <= 0 || format == "mp4" && mp4Codec == "" {
+			return
+		}
 		t.Length = time.Duration(float64(decoder.Len()) / float64(decoder.SampleRate()) * 1e9)
+		codec := strings.ToUpper(format)
+		if format == "mp4" {
+			codec = mp4Codec
+		} else if format == "vorbis" {
+			codec = "OGG"
+		}
 		if info, err := f.Stat(); err == nil && t.Length > 0 {
-			t.Quality = quality(strings.ToUpper(strings.TrimPrefix(filepath.Ext(path), ".")), int(float64(info.Size())*.008/t.Length.Seconds()), decoder.SampleRate())
+			t.Quality = quality(codec, int(float64(info.Size())*.008/t.Length.Seconds()), decoder.SampleRate())
 		}
 	}
 	return
@@ -216,11 +236,11 @@ func scan(root string) ([]string, map[string]track, error) {
 			}
 			return nil
 		}
-		if d.Type().IsRegular() {
-			switch strings.ToLower(filepath.Ext(path)) {
-			case ".mp3", ".wav", ".ogg", ".flac":
+		if d.Type().IsRegular() && musicFile(path) {
+			track := readTrack(path)
+			if publishableTrack(path, track) {
 				paths = append(paths, path)
-				songs[path] = readTrack(path)
+				songs[path] = track
 			}
 		}
 		return nil
@@ -271,6 +291,7 @@ func (a *app) applyWatchResult(result libraryWatchResult) {
 	a.invalidateWaveformTracks(result.updated, result.removed)
 	a.paths = result.paths
 	a.songs = result.songs
+	a.unsupportedAudio = result.unsupported
 	a.mergeExplicitFiles()
 	a.applyMetadataOverrides()
 	a.mergeTG()
@@ -340,7 +361,9 @@ func (a *app) filter() []string {
 	src := a.paths
 	p := a.current()
 	if p != nil {
-		if !a.adding && len(p.Songs) > 0 {
+		if p.SmartQuery != "" {
+			src, _ = a.smartPlaylistMatches(p.SmartQuery)
+		} else if !a.adding && len(p.Songs) > 0 {
 			src = p.Songs
 		}
 	} else if strings.HasPrefix(a.page, collectionsPrefix) {
@@ -359,7 +382,7 @@ func (a *app) filter() []string {
 		return nil
 	}
 	var members map[string]bool
-	if p != nil && a.adding && len(p.Songs) > 0 {
+	if p != nil && p.SmartQuery == "" && a.adding && len(p.Songs) > 0 {
 		members = make(map[string]bool, len(p.Songs))
 		for _, k := range p.Songs {
 			members[k] = true
@@ -396,6 +419,8 @@ func (a *app) filter() []string {
 	return out
 }
 func (a *app) nav(page string) {
+	a.smartDraftRule = ""
+	a.smartRuleEditing = false
 	if page != libraryHealthPage {
 		a.cancelHealthScan()
 	}

@@ -320,19 +320,20 @@ func (a *app) buildM3U(path string, p *playlist) ([]byte, m3uReport, error) {
 	if p == nil {
 		return nil, m3uReport{}, errors.New("no playlist selected")
 	}
-	if len(p.Songs) > maxM3UEntries {
+	keys := a.playlistKeys(p)
+	if len(keys) > maxM3UEntries {
 		return nil, m3uReport{}, fmt.Errorf("playlist exceeds %d entries", maxM3UEntries)
 	}
 	base, err := filepath.Abs(filepath.Dir(path))
 	if err != nil {
 		return nil, m3uReport{}, err
 	}
-	report := m3uReport{total: len(p.Songs)}
+	report := m3uReport{total: len(keys)}
 	idx := buildM3ULocalIndex(a)
 	seen := map[string]bool{}
 	var b strings.Builder
 	b.WriteString("#EXTM3U\n")
-	for _, key := range p.Songs {
+	for _, key := range keys {
 		if uncPath(key) || m3uHasScheme(key) && !(runtime.GOOS == "windows" && filepath.IsAbs(key)) {
 			report.unsupported++
 			continue
@@ -491,7 +492,7 @@ func (a *app) exportM3U(p *playlist) {
 		return
 	}
 	// Keep the selected playlist stable across the native dialog.
-	selected := playlist{Name: p.Name, Songs: append([]string(nil), p.Songs...)}
+	selected := playlist{Name: p.Name, Songs: append([]string(nil), a.playlistKeys(p)...)}
 	home, _ := os.UserHomeDir()
 	path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
 		Parent: a.win, Title: "Export playlist", ButtonLabel: "Export",

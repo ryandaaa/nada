@@ -67,6 +67,9 @@ func (s screen) extra() bool {
 				s.nav("list:" + name)
 			})
 		})
+		if s.msg != "" {
+			s.text(s.msg).TextColor(s.mut)
+		}
 		return true
 	}
 	if s.page == "Home" && s.query == "" {

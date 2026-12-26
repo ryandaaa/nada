@@ -96,6 +96,7 @@ func collectionParent(page string) string {
 }
 
 func (a *app) invalidateCollections() {
+	a.cached = false
 	a.collectionsIndex = nil
 	a.collectionsByKind = nil
 	a.collectionsEpoch++

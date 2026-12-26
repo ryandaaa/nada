@@ -235,7 +235,7 @@ func (q librarySearch) matches(t track, key string, liked bool) bool {
 		case searchYear:
 			ok = t.Year == term.n
 		case searchFormat:
-			ok = format() == term.value
+			ok = format() == term.value || !telegram && strings.TrimPrefix(librarySearchFold(filepath.Ext(key)), ".") == term.value
 		case searchSource:
 			ok = telegram == term.flag
 		case searchLiked:
@@ -251,7 +251,7 @@ func (q librarySearch) matches(t track, key string, liked bool) bool {
 				ok = strings.Contains(strconv.Itoa(t.Year), term.value)
 			}
 			if !ok {
-				ok = format() == term.value
+				ok = format() == term.value || !telegram && strings.TrimPrefix(librarySearchFold(filepath.Ext(key)), ".") == term.value
 			}
 		}
 		if !ok {

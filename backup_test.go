@@ -345,3 +345,88 @@ func TestBackupMetadataSequenceValidation(t *testing.T) {
 		t.Fatal("sequence merge not conservative", merged, n)
 	}
 }
+
+func TestBackupSmartPlaylistRoundTrip(t *testing.T) {
+	src, one, two := backupLocalFixture(t)
+	query := `artist:"Fictional Ensemble" genre:ambient liked:yes`
+	src.Lists = []playlist{{Name: "Discover", SmartQuery: query}, {Name: "Saved snapshot", Songs: []string{one, two}}}
+	src.Descriptions = map[string]string{"Discover": "A dynamic collection"}
+	b, report, err := src.buildNadaBackup()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Playlists) != 2 || b.Playlists[0].SmartQuery != query || len(b.Playlists[0].Songs) != 0 || len(b.Playlists[1].Songs) != 2 || report.smartPlaylists != 1 || report.playlists != 2 || !strings.Contains(report.overview("Export"), "1 smart") || !strings.Contains(report.detail(), "saved rules") {
+		t.Fatal("wrong smart export", b.Playlists, report)
+	}
+	path := filepath.Join(t.TempDir(), "smart.nadabackup")
+	if err = writeNadaBackup(path, b); err != nil {
+		t.Fatal(err)
+	}
+	b, err = readNadaBackup(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst, _, other := backupLocalFixture(t)
+	// Same-name ordinary empty playlist must not be considered a duplicate
+	// of a smart rule; same-name smart playlist must never become a snapshot.
+	dst.Lists = []playlist{{Name: "Discover"}, {Name: "Saved snapshot", SmartQuery: "liked:no"}}
+	plan, err := dst.planBackupMerge(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.report.playlists != 2 || plan.report.smartPlaylists != 1 || plan.report.renamedLists != 2 || plan.report.duplicateLists != 0 || !strings.Contains(plan.report.detail(), "2 name conflicts") {
+		t.Fatal("smart/static conflict preview", plan.report)
+	}
+	if err = dst.commitBackupMerge(plan); err != nil {
+		t.Fatal(err)
+	}
+	if len(dst.Lists) != 4 || dst.Lists[0].SmartQuery != "" || dst.Lists[1].SmartQuery != "liked:no" || dst.Lists[2].Name != "Discover (Imported)" || dst.Lists[2].SmartQuery != query || len(dst.Lists[2].Songs) != 0 || dst.Lists[3].Name != "Saved snapshot (Imported)" || dst.Lists[3].SmartQuery != "" || len(dst.Lists[3].Songs) != 2 || dst.Lists[3].Songs[1] != other || dst.Descriptions[dst.Lists[2].Name] != "A dynamic collection" {
+		t.Fatal("merge converted or altered playlists", dst.Lists)
+	}
+	reopened := newApp(dst.dir)
+	reopened.Root = dst.Root
+	reopened.paths = slices.Clone(dst.paths)
+	reopened.songs = dst.songs
+	if len(reopened.Lists) != 4 || reopened.Lists[2].SmartQuery != query || len(reopened.Lists[2].Songs) != 0 {
+		t.Fatal("smart rule did not persist", reopened.Lists)
+	}
+	again, err := reopened.planBackupMerge(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.report.playlists != 0 || again.report.duplicateLists != 2 || again.report.smartPlaylists != 0 {
+		t.Fatal("reimport duplicated smart rule", again.report)
+	}
+}
+
+func TestBackupSmartPlaylistValidation(t *testing.T) {
+	for _, query := range []string{" ", `""`, "liked:maybe", "year:abc", "source:unknown", strings.Repeat("x", maxLibrarySearchBytes+1), "artist:one\nartist:two"} {
+		b := nadaBackup{Format: nadaBackupFormat, Version: nadaBackupVersion, Playlists: []backupPlaylist{{Name: "Invalid", SmartQuery: query}}}
+		if validateNadaBackup(b) == nil {
+			t.Fatalf("invalid query accepted: %.30q", query)
+		}
+	}
+	b := nadaBackup{Format: nadaBackupFormat, Version: nadaBackupVersion, Playlists: []backupPlaylist{{Name: "Mixed", SmartQuery: "liked:yes", Songs: []string{"Collection/one.wav"}}}}
+	if validateNadaBackup(b) == nil {
+		t.Fatal("ambiguous mixed rule+tracks accepted")
+	}
+	src, one, _ := backupLocalFixture(t)
+	src.Lists = []playlist{{Name: "Mixed", SmartQuery: "liked:yes", Songs: []string{one}}}
+	if _, _, e := src.buildNadaBackup(); e == nil {
+		t.Fatal("ambiguous local list exported losing static entries")
+	}
+	// Rule-only archive can be imported before any folder or tracks exist.
+	src.Lists = []playlist{{Name: "Telegram rule", SmartQuery: "source:telegram"}}
+	b, r, e := src.buildNadaBackup()
+	if e != nil || r.smartPlaylists != 1 || len(b.Playlists[0].Songs) != 0 {
+		t.Fatal("rule-only export failed", r, e)
+	}
+	dst := newApp(t.TempDir())
+	plan, e := dst.planBackupMerge(b)
+	if e != nil || plan.report.smartPlaylists != 1 || plan.report.skippedRefs != 0 {
+		t.Fatal("rule-only import needs indexed library", plan.report, e)
+	}
+	if e = dst.commitBackupMerge(plan); e != nil || len(dst.Lists) != 1 || dst.Lists[0].SmartQuery != "source:telegram" {
+		t.Fatal("rule-only import lost query", e)
+	}
+}

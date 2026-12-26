@@ -5,5 +5,5 @@ Comment=Listen to your music library
 Exec=/usr/bin/nada %F
 Icon=nada
 Terminal=false
-MimeType=audio/mpeg;audio/flac;audio/ogg;audio/x-wav;audio/wav;
+MimeType=audio/mpeg;audio/flac;audio/ogg;audio/x-wav;audio/wav;audio/x-aiff;audio/aiff;
 Categories=AudioVideo;Audio;Player;

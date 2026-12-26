@@ -407,6 +407,9 @@ func openGaplessInput(path string) (out gaplessInput, err error) {
 			out = gaplessInput{}
 		}
 	}()
+	if _, err = validateAudioContainer(f); err != nil {
+		return out, err
+	}
 	out.decoder, out.format, err = audio.NewDecoder(f)
 	if err != nil {
 		return out, err

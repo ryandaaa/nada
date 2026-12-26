@@ -192,7 +192,7 @@ func (a *app) removeReference(list string, key string, queue bool) {
 		return
 	} else {
 		for i := range a.Lists {
-			if a.Lists[i].Name == list {
+			if a.Lists[i].Name == list && a.Lists[i].SmartQuery == "" {
 				target = &a.Lists[i].Songs
 				break
 			}
@@ -226,7 +226,7 @@ func (a *app) undoRemoval() bool {
 		return ok
 	} else {
 		for i := range a.Lists {
-			if a.Lists[i].Name == r.list {
+			if a.Lists[i].Name == r.list && a.Lists[i].SmartQuery == "" {
 				target = &a.Lists[i].Songs
 				break
 			}
