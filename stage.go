@@ -18,10 +18,11 @@ import (
 )
 
 type browserState struct {
-	motion, fade time.Time
-	mx, my       float32
-	sceneKey     string
-	scene, prior ui.ImageSource
+	motion, fade  time.Time
+	mx, my        float32
+	sceneKey      string
+	scene, prior  ui.ImageSource
+	sceneFallback bool
 }
 
 func squareImage(data []byte) image.Image {
@@ -144,6 +145,11 @@ func (s screen) loadScene() {
 	s.sceneKey = k
 	s.prior = s.scene
 	s.scene = s.artwork
+	s.sceneFallback = false
+	if s.scene == nil && k != "" {
+		s.scene = s.sleeve(s.songs[k], false)
+		s.sceneFallback = true
+	}
 	s.fade = time.Now()
 	if s.NoOnlineArt || s.dir == "" || k == "" {
 		return
@@ -159,6 +165,7 @@ func (s screen) loadScene() {
 			if s.immersive && s.Last == k && !s.NoOnlineArt {
 				s.prior = s.scene
 				s.scene = src
+				s.sceneFallback = false
 				s.fade = time.Now()
 				s.refresh()
 			}
@@ -220,6 +227,7 @@ func (s screen) stage() {
 				t := s.songs[s.Last]
 				ui.Text(c, t.Title).Font("Onest Bold").TextColor(s.ink).FontSize(min(68, w*.045)).MaxLines(2)
 				s.text(t.Artist).FontSize(min(25, w*.023)).TextColor(s.mut)
+				s.stageSpectrum()
 			})
 		})
 		if opacity > 0 {

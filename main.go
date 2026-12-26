@@ -87,6 +87,7 @@ func main() {
 		fonts()
 		a.win = mygo.NewWindow(mygo.WindowOptions{Title: "Nada", MinWidth: 780, MinHeight: 610, Width: 1220, Height: 810, Content: ui.View(a.view)})
 		a.win.OnLeaveFullScreen(func() { a.immersive = false; a.refresh() })
+		a.win.OnFileDrop(func(e *mygo.FileDropEvent) { a.dropAudioFiles(e.Paths, wd) })
 		a.connectMedia()
 		a.restoreExplicitThenReload(files)
 	})

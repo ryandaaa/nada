@@ -342,17 +342,21 @@ func (d *equalizerDecoder) Close() error {
 // All existing registered audio formats use the same decoder as
 // OpenStream. The wrapper owns the source file, and MyGo asynchronously
 // closes it when the player's decoder worker exits.
-func openEQPlayer(path string, ctl *equalizerControl) (p *audio.Player, err error) {
+func openEQPlayer(path string, ctl *equalizerControl) (*audio.Player, error) {
+	p, _, err := openEQPlayerWithSpectrum(path, ctl, nil)
+	return p, err
+}
+func openEQPlayerWithSpectrum(path string, ctl *equalizerControl, spec *spectrumControl) (p *audio.Player, tap *spectrumTap, err error) {
 	st, err := os.Stat(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !st.Mode().IsRegular() {
-		return nil, errors.New("audio source is not a regular file")
+		return nil, nil, errors.New("audio source is not a regular file")
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var wrapper *equalizerDecoder
 	defer func() {
@@ -361,7 +365,10 @@ func openEQPlayer(path string, ctl *equalizerControl) (p *audio.Player, err erro
 			err = errors.New("could not open audio decoder")
 		}
 		if p == nil {
-			if wrapper != nil {
+			if tap != nil {
+				tap.Close()
+				tap = nil
+			} else if wrapper != nil {
 				wrapper.Close()
 			} else {
 				f.Close()
@@ -370,23 +377,27 @@ func openEQPlayer(path string, ctl *equalizerControl) (p *audio.Player, err erro
 	}()
 	mp4Codec, err := validateAudioContainer(f)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	d, format, err := audio.NewDecoder(f)
 	if err == nil && format == "mp4" && mp4Codec == "" {
 		err = errors.New("MP4: unverified header")
 	}
 	if err != nil {
-		return nil, err
+		if c, ok := d.(io.Closer); ok {
+			eqSafeClose(c)
+		}
+		return nil, nil, err
 	}
 	wrapper, err = newEqualizerDecoder(d, f, ctl)
 	if err != nil {
 		if c, ok := d.(io.Closer); ok {
 			eqSafeClose(c)
 		}
-		return nil, err
+		return nil, nil, err
 	}
-	return audio.NewPlayer(wrapper), nil
+	p, tap = makeSpectrumPlayer(wrapper, spec)
+	return p, tap, nil
 }
 
 type equalizerPreset struct {

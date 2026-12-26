@@ -50,6 +50,8 @@ func (a *app) view(c *ui.Context) {
 			a.sleepMenu = false
 		} else if a.sourceOpen {
 			a.sourceOpen = false
+		} else if a.browseOpen {
+			a.browseOpen = false
 		} else if a.immersive {
 			a.full(false)
 		} else if a.panel != "" {
@@ -124,7 +126,7 @@ func (s screen) sidebar() {
 			if slim {
 				label = ""
 			}
-			s.button(v, label, s.page == v || collectionParent(s.page) == v || v == "Home" && (strings.HasPrefix(s.page, "smart:") || s.page == "History"), func() { s.nav(v) })
+			s.button(v, label, s.page == v || collectionParent(s.page) == v || v == "Library" && isExtraCollectionKind(collectionParent(s.page)) || v == "Home" && (strings.HasPrefix(s.page, "smart:") || s.page == "History"), func() { s.nav(v) })
 		}
 		if !slim {
 			ui.Row(c).Padding(16, 0, 4, 10).AlignItems(ui.Center).Children(func() {
@@ -238,6 +240,7 @@ func (s screen) content() {
 				}
 				ui.Row(c).Gap(8).Children(func() {
 					s.sourceDropdown()
+					s.libraryBrowseMenu()
 					ui.Spacer(c)
 					s.action("Manage Telegram", func() { s.nav("Telegram") })
 				})

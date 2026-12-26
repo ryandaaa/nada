@@ -81,8 +81,9 @@ func (a *app) acceptArtwork(job artworkJob, art ui.ImageSource, tint ui.Color) {
 				a.detailArt = a.sleeve(a.songs[a.Last], false)
 			}
 		}
-		if a.immersive && a.sceneKey == a.Last && a.scene == nil {
+		if a.immersive && a.sceneKey == a.Last && (a.scene == nil || a.sceneFallback) {
 			a.scene = art
+			a.sceneFallback = false
 		}
 	} else {
 		if job.key != a.detailKey || job.generation != a.detailGeneration {

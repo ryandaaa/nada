@@ -18,6 +18,7 @@ type gaplessSettings struct {
 
 type gaplessPlayback struct {
 	decoder  *gaplessDecoder
+	tap      *spectrumTap
 	player   *audio.Player
 	keys     []string
 	index    int
@@ -69,7 +70,8 @@ func (a *app) openGaplessPlayback(key string, intent *playbackIntent) *gaplessPl
 	}
 	if len(inputs) >= 2 {
 		if d, err := newGaplessRun(inputs); err == nil {
-			return &gaplessPlayback{decoder: d, player: audio.NewPlayer(d), keys: keys}
+			p, tap := makeSpectrumPlayer(d, a.spectrumControl())
+			return &gaplessPlayback{decoder: d, player: p, tap: tap, keys: keys}
 		}
 	}
 	for _, in := range inputs {
@@ -204,8 +206,9 @@ func (a *app) detachGapless() {
 	a.gapless = nil
 	r.player.Close()
 	a.player = nil
+	a.currentSpectrum = nil
 	a.Position = pos
-	p, err := openEQPlayer(key, a.equalizerControl())
+	p, tap, err := openEQPlayerWithSpectrum(key, a.equalizerControl(), a.spectrumControl())
 	if err != nil {
 		a.msg = "Could not resume the current track after changing playback."
 		return
@@ -214,6 +217,7 @@ func (a *app) detachGapless() {
 	p.SetVolume(a.playVolume(key)).SetLoop(a.repeatMode() == repeatOne && !a.sleepAtEnd)
 	a.applyPlaybackControls(p)
 	a.player = p
+	a.currentSpectrum = tap
 	a.bindPlayerEnd(p)
 	if playing {
 		p.Play()

@@ -143,6 +143,8 @@ func (a *app) commandResults() []nadaCommand {
 		{"Open audio files", "", "Folder", a.chooseAudioFiles},
 		{"Browse artists", "", "Artists", func() { a.nav("Artists") }},
 		{"Browse albums", "", "Albums", func() { a.nav("Albums") }},
+		{"Browse folders", "", "Folder", func() { a.nav(folderCollectionKind) }},
+		{"Browse genres", "", "Library", func() { a.nav(genreCollectionKind) }},
 		{"Search music", "Ctrl F", "Search", func() { a.nav("Search") }},
 		{"Show Queue", "Ctrl J", "Queue", func() { a.switchPanel("Queue") }},
 		{"Now playing", "Ctrl L", "Lyrics", func() { a.switchPanel("Now playing") }},

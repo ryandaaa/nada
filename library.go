@@ -32,6 +32,7 @@ type playlist struct {
 	Offset      float64
 }
 type settings struct {
+	spectrumSettings
 	equalizerSettings
 	crossfadeSettings
 	gaplessSettings
@@ -64,6 +65,7 @@ type settings struct {
 	Position                    time.Duration
 }
 type app struct {
+	spectrumPlaybackState
 	smartPlaylistState
 	abLoopState
 	appStateWriter
@@ -114,6 +116,7 @@ type app struct {
 func newApp(dir string) *app {
 	a := &app{dir: dir, page: "Home", images: map[string]ui.ImageSource{}, songs: map[string]track{}}
 	a.Volume = .72
+	a.NoOnlineArt = true
 	a.settings, a.stateStore = loadStateStore(dir, a.settings)
 	if a.GaplessEnabled {
 		a.CrossfadeSeconds = 0
@@ -454,6 +457,7 @@ func uniqueFront(k string, keys []string) []string {
 }
 func (a *app) close() {
 	a.abLoopState = abLoopState{}
+	a.currentSpectrum = nil
 	a.syncGapless()
 	a.stopGaplessWatch()
 	a.gapless = nil
@@ -491,11 +495,12 @@ func (a *app) start(k string) bool {
 	}
 	run := a.openGaplessPlayback(k, intent)
 	var p *audio.Player
+	var tap *spectrumTap
 	var e error
 	if run != nil {
-		p = run.player
+		p, tap = run.player, run.tap
 	} else {
-		p, e = openEQPlayer(path, a.equalizerControl())
+		p, tap, e = openEQPlayerWithSpectrum(path, a.equalizerControl(), a.spectrumControl())
 	}
 	if e != nil {
 		a.pendingPlayback = nil
@@ -521,6 +526,7 @@ func (a *app) start(k string) bool {
 	p.SetVolume(a.playVolume(k)).SetLoop(a.repeatMode() == repeatOne && !a.sleepAtEnd)
 	a.applyPlaybackControls(p)
 	a.gapless = run
+	a.currentSpectrum = tap
 	a.adoptPlayer(k, path, p)
 	p.Play()
 	a.gaplessWatch()

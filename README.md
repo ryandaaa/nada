@@ -6,7 +6,7 @@ Native desktop player built with Go and MyGo. Onest is embedded. The sidebar wor
 
 ## Debian 13 amd64
 
-For a downloaded package, run `sudo apt install ./nada_0.3.18_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. The optional folder watcher indexes changes automatically; Refresh forces a fresh metadata scan. An unchanged library can reuse its private metadata index at startup.
+For a downloaded package, run `sudo apt install ./nada_0.3.19_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. The optional folder watcher indexes changes automatically; Refresh forces a fresh metadata scan. An unchanged library can reuse its private metadata index at startup.
 
 If building from a checkout, install Go 1.27.3 or later and run
 
@@ -103,3 +103,7 @@ The bundled photographs are from Unsplash. Original sources follow.
 - https://images.unsplash.com/photo-1500530855697-b586d89ba3ee
 - https://images.unsplash.com/photo-1518837695005-2083093ee35b
 - https://images.unsplash.com/photo-1519608487953-e999c86e7455
+
+## Source CI
+
+The [Source checks](.github/workflows/source-ci.yml) workflow runs native headless tests with generated silent fixtures, focused race checks, and unsigned source builds for Linux amd64/arm64, Windows amd64 GUI, and macOS amd64/arm64. No packages, uploaded binaries, or automatic releases. Run the cross-build locally with `sh scripts/check-cross-build.sh`. Foreign-platform runtime verification and signing are separate.

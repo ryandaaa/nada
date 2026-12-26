@@ -195,3 +195,23 @@ func (a *app) cachedTrackPath(k string) string {
 	}
 	return ""
 }
+
+// Native file drops import explicitly selected audio without interrupting
+// current playback. Dropping a directory never silently changes the
+// selected music root.
+func (a *app) dropAudioFiles(paths []string, wd string) {
+	files, folder := resolveAudioArgs(paths, wd)
+	if len(files) == 0 {
+		if folder != "" {
+			a.msg = "Choose a music folder from Library settings."
+		} else {
+			a.msg = "No supported audio files in this drop."
+		}
+		a.refresh()
+		return
+	}
+	a.openFiles(files, false)
+	a.notice = "Importing dropped audio"
+	a.until = time.Now().Add(2200 * time.Millisecond)
+	a.refresh()
+}

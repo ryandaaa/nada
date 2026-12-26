@@ -29,6 +29,7 @@ type musicCollection struct {
 	tracks       []string
 }
 type collectionsState struct {
+	baseCollectionsReady, extraCollectionsReady   bool
 	collectionsIndex                              map[collectionKey]*musicCollection
 	collectionsByKind                             map[string][]*musicCollection
 	collectionsEpoch                              uint64
@@ -77,16 +78,16 @@ func collectionFromPage(page string) (collectionKey, bool) {
 		return k, false
 	}
 	b, e := base64.RawURLEncoding.DecodeString(id)
-	if e != nil || json.Unmarshal(b, &k) != nil || (k.Kind != "Albums" && k.Kind != "Artists") {
+	if e != nil || json.Unmarshal(b, &k) != nil || !isCollectionKind(k.Kind) {
 		return collectionKey{}, false
 	}
-	if k.Kind == "Artists" && k.Album != "" {
+	if k.Kind == "Artists" && k.Album != "" || isExtraCollectionKind(k.Kind) && !validExtraCollectionKey(k) {
 		return collectionKey{}, false
 	}
 	return k, true
 }
 func collectionParent(page string) string {
-	if page == "Artists" || page == "Albums" {
+	if isCollectionKind(page) {
 		return page
 	}
 	if k, ok := collectionFromPage(page); ok {
@@ -99,6 +100,7 @@ func (a *app) invalidateCollections() {
 	a.cached = false
 	a.collectionsIndex = nil
 	a.collectionsByKind = nil
+	a.baseCollectionsReady, a.extraCollectionsReady = false, false
 	a.collectionsEpoch++
 	a.collectionsSearchKind, a.collectionsSearchQuery, a.collectionsSearchResults = "", "", nil
 	a.collectionsArt = nil
@@ -151,11 +153,16 @@ func compareCollectionTracks(kind string, t, u collectionSortRecord) int {
 }
 
 func (a *app) buildCollections() {
-	if a.collectionsIndex != nil {
+	if a.baseCollectionsReady {
 		return
 	}
-	a.collectionsIndex = map[collectionKey]*musicCollection{}
-	a.collectionsByKind = map[string][]*musicCollection{}
+	a.baseCollectionsReady = true
+	if a.collectionsIndex == nil {
+		a.collectionsIndex = map[collectionKey]*musicCollection{}
+	}
+	if a.collectionsByKind == nil {
+		a.collectionsByKind = map[string][]*musicCollection{}
+	}
 	seen := make(map[string]bool, len(a.paths))
 	// Normalize each source tag once and sort integer references to one
 	// scratch record per track. The previous comparator repeatedly copied
@@ -192,7 +199,8 @@ func (a *app) buildCollections() {
 		insert(collectionKey{Kind: "Artists", Artist: artistKey}, collectionLabel(artist, "Unknown artist"), "", i)
 		insert(collectionKey{Kind: "Albums", Artist: ownerKey, Album: albumKey}, collectionLabel(album, "Unknown album"), collectionLabel(owner, "Unknown artist"), i)
 	}
-	for kind, groups := range a.collectionsByKind {
+	for _, kind := range []string{"Artists", "Albums"} {
+		groups := a.collectionsByKind[kind]
 		for _, g := range groups {
 			indices := members[g]
 			slices.SortFunc(indices, func(l, r int) int { return compareCollectionTracks(kind, rows[l], rows[r]) })
@@ -224,12 +232,36 @@ func (a *app) buildCollections() {
 		})
 	}
 }
+
+func (a *app) ensureCollectionKind(kind string) {
+	if !isExtraCollectionKind(kind) {
+		a.buildCollections()
+		return
+	}
+	if a.extraCollectionsReady {
+		return
+	}
+	a.extraCollectionsReady = true
+	if a.collectionsIndex == nil {
+		a.collectionsIndex = map[collectionKey]*musicCollection{}
+	}
+	if a.collectionsByKind == nil {
+		a.collectionsByKind = map[string][]*musicCollection{}
+	}
+	groups := buildExtraCollections(a.Root, a.paths, a.songs)
+	for kind, items := range groups {
+		a.collectionsByKind[kind] = items
+		for _, g := range items {
+			a.collectionsIndex[g.key] = g
+		}
+	}
+}
 func (a *app) collectionTracks(page string) []string {
 	key, ok := collectionFromPage(page)
 	if !ok {
 		return nil
 	}
-	a.buildCollections()
+	a.ensureCollectionKind(key.Kind)
 	g := a.collectionsIndex[key]
 	if g == nil {
 		return nil
@@ -241,14 +273,14 @@ func (a *app) collectionTitle(page string) string {
 	if !ok {
 		return page
 	}
-	a.buildCollections()
+	a.ensureCollectionKind(k.Kind)
 	if g := a.collectionsIndex[k]; g != nil {
 		return g.name
 	}
 	return "Collection unavailable"
 }
 func (a *app) collectionGroups(kind, query string) []*musicCollection {
-	a.buildCollections()
+	a.ensureCollectionKind(kind)
 	key := strings.TrimSpace(query)
 	if a.collectionsSearchKind == kind && a.collectionsSearchQuery == key {
 		return a.collectionsSearchResults
@@ -286,7 +318,7 @@ func (a *app) collectionGroups(kind, query string) []*musicCollection {
 	return out
 }
 func (a *app) openCollection(g *musicCollection) {
-	if a.page == "Albums" || a.page == "Artists" {
+	if isCollectionKind(a.page) {
 		a.collectionsReturnPage, a.collectionsReturnQuery = a.page, a.query
 	}
 	a.nav(collectionRoute(g.key))
@@ -425,6 +457,9 @@ func collectionGridDimensions(width float32) (int, float32) {
 	return cols, min(250, max(80, (width-float32(cols-1)*16)/float32(cols)))
 }
 func (s screen) collectionGrid() bool {
+	if s.extraCollectionList() {
+		return true
+	}
 	if s.page != "Artists" && s.page != "Albums" {
 		return false
 	}
@@ -492,7 +527,7 @@ func (s screen) collectionHeading() bool {
 		return false
 	}
 	c := s.c
-	s.buildCollections()
+	s.ensureCollectionKind(key.Kind)
 	g := s.collectionsIndex[key]
 	s.button("Collections back", "Back to "+strings.ToLower(key.Kind), false, func() { s.backToCollections(key.Kind) })
 	if g == nil {
@@ -501,8 +536,10 @@ func (s screen) collectionHeading() bool {
 	}
 	ui.Row(c).Wrap().Gap(14).AlignItems(ui.Center).Children(func() {
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Grow(1).Basis(0).Children(func() {
-			if img := s.collectionArtwork(g, true); img != nil {
-				ui.Image(c, img).Size(64, 64).Radius(10).Fit(ui.Cover).Label("Collection artwork")
+			if !isExtraCollectionKind(key.Kind) {
+				if img := s.collectionArtwork(g, true); img != nil {
+					ui.Image(c, img).Size(64, 64).Radius(10).Fit(ui.Cover).Label("Collection artwork")
+				}
 			}
 			ui.Column(c).Grow(1).Basis(0).Gap(5).Children(func() {
 				s.head(g.name)

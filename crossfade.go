@@ -35,6 +35,7 @@ type crossfadeState struct {
 	fadeOutgoing   *audio.Player
 	fadeSuppressed *audio.Player // canceled audible overlap; do not replay it on this track
 	fadeIncoming   *audio.Player
+	fadeSpectrum   *spectrumTap
 	fadeKey        string
 	fadePath       string
 	fadeQueue      []string
@@ -117,6 +118,7 @@ func (a *app) cancelCrossfade() {
 	}
 	a.fadeOutgoing = nil
 	a.fadeIncoming = nil
+	a.fadeSpectrum = nil
 	a.fadeKey = ""
 	a.fadePath = ""
 	a.fadeQueue = nil
@@ -202,12 +204,13 @@ func (a *app) beginFadeOpen(p *audio.Player, key, path string) {
 	a.fadeDuration = a.crossfadeSettings.duration()
 	a.fadeOpening = true
 	control := a.equalizerControl()
+	spec := a.spectrumControl()
 	go func() {
-		next := openCrossfadeStream(path, control)
+		next, tap, _ := openEQPlayerWithSpectrum(path, control, spec)
 		delivered := false
 		mygo.RunOnMain(func() {
 			delivered = true
-			a.acceptFadeOpen(gen, p, next, time.Now())
+			a.acceptFadeOpen(gen, p, next, time.Now(), tap)
 		})
 		// RunOnMain drops pending work after app shutdown.
 		if !delivered && next != nil {
@@ -235,7 +238,7 @@ func openCrossfadeStream(path string, controls ...*equalizerControl) *audio.Play
 
 // acceptFadeOpen is isolated to allow stale-generation and short-track
 // rejection to be tested without a physical audio device.
-func (a *app) acceptFadeOpen(gen uint64, p, next *audio.Player, ready time.Time) {
+func (a *app) acceptFadeOpen(gen uint64, p, next *audio.Player, ready time.Time, taps ...*spectrumTap) {
 	a.fadeWorkerBusy = false
 	if gen != a.fadeGeneration || p != a.player || !a.fadeOpening ||
 		!p.Playing() || !a.fadeMatches() {
@@ -253,6 +256,9 @@ func (a *app) acceptFadeOpen(gen uint64, p, next *audio.Player, ready time.Time)
 		return
 	}
 	a.fadeIncoming = next
+	if len(taps) > 0 {
+		a.fadeSpectrum = taps[0]
+	}
 	a.fadeReadyAt = ready
 	next.SetVolume(0).SetLoop(false)
 	a.applyPlaybackControls(next)
@@ -387,7 +393,7 @@ func (a *app) crossfadeEnded(p *audio.Player) bool {
 		a.cancelCrossfade()
 		return false
 	}
-	next, key, path := a.fadeIncoming, a.fadeKey, a.fadePath
+	next, key, path, tap := a.fadeIncoming, a.fadeKey, a.fadePath, a.fadeSpectrum
 	// Detach before cancel/close/adopt so shared lifecycle code cannot
 	// close the incoming player being promoted.
 	a.fadeIncoming = nil
@@ -397,6 +403,7 @@ func (a *app) crossfadeEnded(p *audio.Player) bool {
 	p.Close()
 	a.player = nil
 	a.file = nil
+	a.currentSpectrum = tap
 	next.SetVolume(a.playVolume(key))
 	a.adoptPlayer(key, path, next)
 	a.save()

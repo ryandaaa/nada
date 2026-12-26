@@ -277,6 +277,9 @@ func (a *app) lyricPosition(i int) time.Duration {
 	return max(0, a.lyrics[i].at+a.lyricDelay())
 }
 func (a *app) seekTo(pos time.Duration) {
+	if a.currentSpectrum != nil {
+		a.spectrumSuppressUntil = time.Now().Add(150 * time.Millisecond)
+	}
 	a.syncGapless()
 	a.cancelCrossfade()
 	t, ok := a.songs[a.Last]

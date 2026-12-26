@@ -1,0 +1,83 @@
+name: Source checks
+
+# No release, signing, installer/package generation, or artifact publication.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: source-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CGO_ENABLED: '0'
+  GOTOOLCHAIN: local
+
+jobs:
+  test:
+    name: Linux headless tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+          check-latest: false
+      - name: Runtime libraries for headless UI and audio fixtures
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y libgtk-3-0t64 libepoxy0 libharfbuzz0b libx11-6 libxkbcommon0 libfontconfig1 libgl1 libegl1 libasound2t64 libpulse0 ffmpeg
+      - name: Verify dependencies
+        run: |
+          go mod download
+          go mod verify
+      - name: Test synthetic fixtures
+        run: |
+          fixtures=$(mktemp -d "$RUNNER_TEMP/nada-audio.XXXXXX")
+          trap 'rm -rf "$fixtures"' EXIT
+          ffmpeg -nostdin -v error -f lavfi -i anullsrc=r=44100:cl=stereo -t 2 -c:a pcm_s16le "$fixtures/01-silent.wav"
+          ffmpeg -nostdin -v error -f lavfi -i anullsrc=r=44100:cl=stereo -t 2 -c:a libmp3lame "$fixtures/02-silent.mp3"
+          ffmpeg -nostdin -v error -f lavfi -i anullsrc=r=44100:cl=stereo -t 2 -c:a libvorbis "$fixtures/03-silent.ogg"
+          ffmpeg -nostdin -v error -f lavfi -i anullsrc=r=44100:cl=stereo -t 2 -c:a flac "$fixtures/04-silent.flac"
+          NADA_TEST_AUDIO="$fixtures" go test -mod=readonly -count=1 -timeout 10m ./...
+      - name: Focused race checks
+        env:
+          CGO_ENABLED: '1'
+        run: >-
+          go test -mod=readonly -race -count=1 -timeout 8m
+          -run '^(TestSpectrum|TestABLoop|TestStateWriter|TestAppBackgroundPersistence|TestAppWriterTransactionalRollback|TestGapless|TestLibraryWatcher|TestLibraryIndex|TestApplyWatchResult|TestMetadataIndexCache|TestLibraryHealth)' .
+
+  build:
+    name: Source build (${{ matrix.target }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux/amd64, linux/arm64, windows/amd64, darwin/amd64, darwin/arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+          check-latest: false
+      - name: Verify dependencies
+        run: |
+          go mod download
+          go mod verify
+      - name: Check unsigned build (no artifacts)
+        env:
+          TARGET: ${{ matrix.target }}
+        run: sh scripts/check-cross-build.sh "$TARGET"

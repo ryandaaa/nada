@@ -25,6 +25,7 @@ type uiState struct {
 	popAt, eqAt            time.Time
 	eq                     float64
 	sourceOpen             bool
+	browseOpen             bool
 	menuX, menuY, sidebarW float32
 	detailKey              string
 	detailArt              ui.ImageSource
@@ -48,6 +49,7 @@ func (a *app) resetPage() {
 	a.resetEdit()
 	a.confirmHistory = false
 	a.sourceOpen = false
+	a.browseOpen = false
 	a.sleepMenu = false
 	a.pick = ""
 	a.cached = false
@@ -184,6 +186,7 @@ func (s screen) appearanceSettingsPage() {
 		}
 	})
 	s.text(fmt.Sprintf("Effective scale %.0f%% (limited by window size)", 100*c.Zoom())).TextColor(s.mut)
+	s.spectrumPreferences()
 }
 func (s screen) playbackSettingsPage() {
 	c := s.c
