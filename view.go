@@ -1,0 +1,196 @@
+package main
+
+import (
+	"fmt"
+	"github.com/egoist/mygo/ui"
+	"strings"
+)
+
+func init() {
+	for name, path := range map[string]string{
+		"Home": "M3 10l9-8 9 8v11h-6v-7H9v7H3Z", "Search": "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
+		"Folder": "M2 6h7l3 3h10v11H2Z", "Queue": "M3 5h16M3 10h11M3 15h8M17 10v9a2 2 0 1 1-2-2h2l4-2",
+		"Add": "M4 12h16M12 4v16", "Close": "M6 6l12 12M6 18L18 6", "Repeat": "M4 11V6h16l-3-3M20 13v5H4l3 3", "Shuffle": "M3 6h4l10 12h4l-3-3M3 18h4l10-12h4l-3 3",
+		"Playlist": "M4 6h16M4 12h12M4 18h9", "Expand": "M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6", "Remove": "M5 12h14",
+	} {
+		symbols[name] = svg(path)
+	}
+}
+
+type screen struct {
+	*app
+	c                              *ui.Context
+	bg, paper, ink, sel, soft, mut ui.Color
+	compact                        bool
+}
+
+func (a *app) view(c *ui.Context) {
+	w, _ := c.Size()
+	s := screen{a, c, ui.Hex("#e1eaf5"), ui.Hex("#fafbfe"), ui.Hex("#19202b"), ui.Hex("#ffffff"), ui.Hex("#edf0f6"), ui.Hex("#657185"), w < 930}
+	if a.Dark {
+		s.bg, s.paper, s.ink, s.sel, s.soft, s.mut = ui.Hex("#202735"), ui.Hex("#16181d"), ui.Hex("#f1f4fa"), ui.Hex("#29292c"), ui.Hex("#272d38"), ui.Hex("#a6afbd")
+	}
+	ui.Column(c).Fill().Background(s.bg).Padding(14, 0, 0, 14).Children(func() {
+		if a.immersive {
+			s.stage()
+			s.footer()
+			return
+		}
+		ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Stretch).Children(func() { s.sidebar(); s.content() })
+		s.footer()
+	})
+}
+func (s screen) text(v string) ui.Element {
+	return ui.Text(s.c, v).Font("Onest").FontSize(14).TextColor(s.ink).SingleLine().Ellipsis("…")
+}
+func (s screen) head(v string) { s.text(v).Font("Onest Bold").FontSize(22) }
+func (s screen) button(name, label string, active bool, fn func()) {
+	b := ui.Row(s.c.Key(name + label)).Height(38).Radius(8).Padding(10).Gap(9).AlignItems(ui.Center).Label(name).Tooltip(name).Focusable().OnClick(fn)
+	if active {
+		b.Background(s.sel)
+	} else if b.Hovered() {
+		b.Background(s.soft)
+	}
+	b.Children(func() {
+		ui.Icon(s.c, symbols[name]).Size(17, 17).TextColor(s.ink)
+		if label != "" {
+			s.text(label).FontSize(12)
+		}
+	})
+}
+func (s screen) sidebar() {
+	c := s.c
+	slim := s.Slim || s.compact
+	w := float32(210)
+	if slim {
+		w = 58
+	}
+	ui.Column(c).Width(w).Padding(20, 14, 0, 0).Children(func() {
+		ui.Row(c).Height(45).AlignItems(ui.Center).Children(func() {
+			if !slim {
+				ui.Icon(c, symbols["Nada"]).Size(24, 24).TextColor(s.ink)
+				ui.Column(c).Grow(1)
+			}
+			if !s.compact {
+				s.button("Sidebar", "", false, func() { s.Slim = !s.Slim; s.save() })
+			} else {
+				ui.Icon(c, symbols["Nada"]).Size(24, 24).TextColor(s.ink)
+			}
+		})
+		ui.Column(c).Height(22)
+		for _, v := range []string{"Home", "Search", "Library", "Liked Songs"} {
+			label := v
+			if slim {
+				label = ""
+			}
+			s.button(v, label, s.page == v, func() { s.nav(v) })
+		}
+		if !slim {
+			ui.Row(c).Padding(16, 0, 4, 10).AlignItems(ui.Center).Children(func() {
+				s.text("Playlists").TextColor(s.mut).Grow(1).FontSize(12)
+				s.button("Add", "", false, func() { s.nav("New playlist") })
+			})
+		}
+		ui.Scroll(c).Grow(1).Basis(0).Children(func() {
+			for _, p := range s.Lists {
+				name := p.Name
+				b := ui.Row(c.Key("list:"+name)).Height(36).AlignItems(ui.Center).Radius(8).Padding(0, 10).OnClick(func() { s.nav("list:" + name) })
+				if s.page == "list:"+name {
+					b.Background(s.sel)
+				} else if b.Hovered() {
+					b.Background(s.soft)
+				}
+				b.Children(func() {
+					if slim {
+						ui.Icon(c, symbols["Playlist"]).TextColor(s.ink).Tooltip(name)
+					} else {
+						s.text(name).FontSize(12)
+					}
+				})
+			}
+		})
+		s.button("Queue", "", s.page == "Queue", func() { s.nav("Queue") })
+	})
+}
+func (s screen) content() {
+	c := s.c
+	ui.Column(c).Grow(1).Basis(0).Background(s.paper).Radius(23, 0, 0, 23).Clip().Children(func() {
+		s.banner()
+		ui.Column(c).Grow(1).Basis(0).Padding(20, 32, 10).Gap(16).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(5).Grow(1).Basis(0).Height(45).Padding(0, 16).Background(s.soft).Radius(24).Children(func() {
+					ui.Icon(c, symbols["Search"]).Size(18, 18).TextColor(s.mut)
+					input := ui.TextInput(c, &s.query).Label("Search music").Placeholder("Search songs, artists, albums").Font("Onest").TextColor(s.ink).Grow(1).Background(s.soft).BorderWidth(0)
+					if s.page == "Search" {
+						input.AutoFocus()
+					}
+					if input.Changed() {
+						s.list.ScrollTo(0, ui.Start)
+					}
+				})
+				if s.page == "Library" || len(s.paths) == 0 {
+					s.button("Folder", "", false, s.folder)
+					s.button("Refresh", "", false, s.reload)
+				}
+				s.button("Theme", "", false, func() { s.Dark = !s.Dark; s.save() })
+			})
+			if s.scanning {
+				s.text("Reading music folder…")
+			} else if s.msg != "" {
+				s.text(s.msg).TextColor(s.mut)
+			}
+			if s.extra() {
+				return
+			}
+			title := strings.TrimPrefix(s.page, "list:")
+			if s.page == "Home" {
+				title = "Recently played"
+				if len(s.Recent) == 0 {
+					title = "Library"
+				}
+			}
+			if s.query != "" || s.page == "Search" {
+				title = "Search results"
+			}
+			s.head(title)
+			ids := s.visible()
+			if len(ids) == 0 && !s.scanning {
+				if len(s.paths) == 0 {
+					s.button("Folder", "Choose music folder", false, s.folder)
+				} else {
+					s.text("No tracks here yet.").TextColor(s.mut)
+				}
+			}
+			ui.List(c, &s.list, len(ids), func(j int) { s.row(j, ids[j]) }).Grow(1).Basis(0)
+		})
+	})
+}
+func (s screen) row(i int, k string) {
+	c := s.c
+	t := s.songs[k]
+	row := ui.Row(c.Key(k)).Height(46).AlignItems(ui.Center).Padding(0, 10).Gap(14).Radius(9)
+	if k == s.Last || row.Hovered() {
+		row.Background(s.soft)
+	}
+	row.Children(func() {
+		if k == s.Last {
+			ui.Icon(c, symbols["Nada"]).Size(18, 18).TextColor(s.ink)
+		} else {
+			s.text(fmt.Sprint(i + 1)).Width(18).TextColor(s.mut)
+		}
+		ui.Row(c).Grow(1).Basis(0).Height(44).AlignItems(ui.Center).Label("Play " + t.Title).OnClick(func() { s.play(k) }).Children(func() {
+			s.text(t.Title).Font("Onest Bold").Grow(1.4).Basis(0)
+			s.text(t.Artist).TextColor(s.mut).Grow(1).Basis(0)
+			if !s.compact {
+				s.text(t.Album).TextColor(s.mut).Grow(1).Basis(0)
+			}
+		})
+		col := s.mut
+		if s.Likes[k] {
+			col = ui.Hex("#d95a79")
+		}
+		ui.Icon(c, symbols["Liked Songs"]).Size(18, 18).TextColor(col).Label("Like " + k).OnClick(func() { s.like(k) })
+		s.text(clock(t.Length)).TextColor(s.mut).Width(45)
+		s.rowActions(k)
+	})
+}

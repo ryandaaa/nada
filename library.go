@@ -1,0 +1,313 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"github.com/dhowden/tag"
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/audio"
+	"github.com/egoist/mygo/ui"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+)
+
+type track struct {
+	Title, Artist, Album string
+	Length               time.Duration
+}
+type playlist struct {
+	Name, Cover string
+	Songs       []string
+	Offset      float64
+}
+type settings struct {
+	Root                        string
+	Dark, Slim, Shuffle, Repeat bool
+	Volume                      float64
+	Likes                       map[string]bool
+	Lists                       []playlist
+	Recent, Queue               []string
+	Last                        string
+	Position                    time.Duration
+}
+type app struct {
+	immersive bool
+	artwork   ui.ImageSource
+	lastSave  time.Time
+	settings
+	dir, page, query, msg, draft, pick string
+	win                                *mygo.Window
+	songs                              map[string]track
+	paths                              []string
+	list                               ui.ListState
+	player                             *audio.Player
+	file                               *os.File
+	images                             map[string]ui.ImageSource
+	generation                         int
+	scanning                           bool
+}
+
+func newApp(dir string) *app {
+	a := &app{dir: dir, page: "Home", images: map[string]ui.ImageSource{}, songs: map[string]track{}}
+	a.Volume = .72
+	if dir != "" {
+		data, e := os.ReadFile(filepath.Join(dir, "state.json"))
+		if e == nil {
+			if json.Unmarshal(data, &a.settings) != nil {
+				a.msg = "Could not read settings"
+				a.dir = ""
+			}
+		}
+	}
+	if a.Likes == nil {
+		a.Likes = map[string]bool{}
+	}
+	return a
+}
+func (a *app) save() {
+	if a.dir == "" {
+		return
+	}
+	if a.player != nil {
+		a.Position = a.player.Position()
+	}
+	data, err := json.MarshalIndent(a.settings, "", "  ")
+	if err == nil {
+		err = os.MkdirAll(a.dir, 0700)
+	}
+	tmp := filepath.Join(a.dir, "state.tmp")
+	if err == nil {
+		err = os.WriteFile(tmp, data, 0600)
+	}
+	if err == nil {
+		err = os.Rename(tmp, filepath.Join(a.dir, "state.json"))
+	}
+	if err != nil {
+		a.msg = err.Error()
+	}
+}
+func readTrack(path string) (t track) {
+	t.Title = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	f, e := os.Open(path)
+	if e != nil {
+		return
+	}
+	defer f.Close()
+	defer func() { recover() }()
+	if m, e := tag.ReadFrom(f); e == nil {
+		if m.Title() != "" {
+			t.Title = m.Title()
+		}
+		t.Artist = m.Artist()
+		t.Album = m.Album()
+	}
+	if t.Artist == "" {
+		if left, right, ok := strings.Cut(t.Title, " - "); ok {
+			t.Artist = left
+			t.Title = right
+		}
+	}
+	f.Seek(0, 0)
+	if p, e := audio.OpenStream(f); e == nil {
+		t.Length = p.Duration()
+		p.Close()
+	}
+	return
+}
+func scan(root string) ([]string, map[string]track, error) {
+	var paths []string
+	songs := map[string]track{}
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, e error) error {
+		if e != nil {
+			if path == root {
+				return e
+			}
+			return nil
+		}
+		if d.Type().IsRegular() {
+			switch strings.ToLower(filepath.Ext(path)) {
+			case ".mp3", ".wav", ".ogg", ".flac":
+				paths = append(paths, path)
+				songs[path] = readTrack(path)
+			}
+		}
+		return nil
+	})
+	return paths, songs, err
+}
+func (a *app) refresh() {
+	if a.win != nil {
+		a.win.Invalidate()
+	}
+}
+func (a *app) reload() {
+	a.generation++
+	g, root := a.generation, a.Root
+	a.scanning = true
+	a.msg = ""
+	go func() {
+		paths, songs, err := scan(root)
+		mygo.RunOnMain(func() {
+			if g != a.generation {
+				return
+			}
+			a.scanning = false
+			if err != nil {
+				a.msg = "Choose a music folder to get started."
+			} else {
+				a.paths = paths
+				a.songs = songs
+				a.save()
+			}
+			a.refresh()
+		})
+	}()
+}
+func (a *app) folder() {
+	paths, e := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Music folder", Directory: true})
+	if e != nil {
+		a.msg = e.Error()
+	} else if len(paths) > 0 {
+		a.Root = paths[0]
+		a.reload()
+	}
+}
+func (a *app) current() *playlist {
+	for i := range a.Lists {
+		if a.page == "list:"+a.Lists[i].Name {
+			return &a.Lists[i]
+		}
+	}
+	return nil
+}
+func (a *app) visible() []string {
+	src := a.paths
+	if p := a.current(); p != nil {
+		src = p.Songs
+	} else if a.page == "Queue" {
+		src = a.Queue
+	} else if a.page == "Home" && a.query != "" {
+		src = a.paths
+	} else if a.page == "Home" && len(a.Recent) > 0 {
+		src = a.Recent
+	}
+	q := strings.ToLower(strings.TrimSpace(a.query))
+	var out []string
+	for _, k := range src {
+		t, ok := a.songs[k]
+		if !ok || a.page == "Liked Songs" && !a.Likes[k] {
+			continue
+		}
+		if q == "" || strings.Contains(strings.ToLower(t.Title+" "+t.Artist+" "+t.Album), q) {
+			out = append(out, k)
+		}
+	}
+	if a.page == "Home" && len(out) == 0 && len(src) > 0 && len(a.paths) > 0 && q == "" {
+		return a.paths
+	}
+	return out
+}
+func (a *app) nav(page string) {
+	a.page = page
+	a.query = ""
+	a.pick = ""
+	a.msg = ""
+	a.list = ui.ListState{}
+}
+func (a *app) like(k string) {
+	if a.Likes[k] {
+		delete(a.Likes, k)
+	} else {
+		a.Likes[k] = true
+	}
+	a.save()
+}
+func uniqueFront(k string, keys []string) []string {
+	return append([]string{k}, slices.DeleteFunc(keys, func(v string) bool { return v == k })...)
+}
+func (a *app) close() {
+	if a.player != nil {
+		a.player.Close()
+		a.file.Close()
+		a.player = nil
+		a.file = nil
+	}
+}
+func (a *app) start(k string) {
+	if _, ok := a.songs[k]; !ok {
+		return
+	}
+	f, e := os.Open(k)
+	if e != nil {
+		a.msg = e.Error()
+		return
+	}
+	p, e := audio.OpenStream(f)
+	if e != nil {
+		f.Close()
+		a.msg = fmt.Sprintf("Could not play %s: %v", filepath.Base(k), e)
+		return
+	}
+	a.close()
+	a.player = p
+	a.file = f
+	a.Last = k
+	a.artwork = albumArt(k)
+	a.msg = ""
+	a.Recent = uniqueFront(k, a.Recent)
+	a.Recent = a.Recent[:min(len(a.Recent), 80)]
+	p.SetVolume(a.Volume).SetLoop(a.Repeat)
+	p.OnEnd(func() {
+		mygo.RunOnMain(func() {
+			if a.player == p {
+				a.step(1)
+				a.refresh()
+			}
+		})
+	})
+	p.Play()
+	a.save()
+}
+func (a *app) play(k string) { a.Queue = slices.Clone(a.visible()); a.start(k) }
+func (a *app) step(delta int) {
+	if len(a.Queue) == 0 {
+		a.Queue = slices.Clone(a.visible())
+	}
+	n := len(a.Queue)
+	if n == 0 {
+		return
+	}
+	i := slices.Index(a.Queue, a.Last)
+	if a.Shuffle && delta > 0 && n > 1 {
+		i = (i + rand.IntN(n-1)) % n
+	}
+	for range n {
+		i = (i + n + delta) % n
+		if _, ok := a.songs[a.Queue[i]]; ok {
+			a.start(a.Queue[i])
+			return
+		}
+	}
+}
+func (a *app) toggle() {
+	if a.player == nil {
+		if _, ok := a.songs[a.Last]; ok {
+			pos := a.Position
+			a.start(a.Last)
+			if a.player != nil && pos < a.player.Duration() {
+				a.player.Seek(pos)
+			}
+		} else {
+			a.step(1)
+		}
+	} else if a.player.Playing() {
+		a.player.Pause()
+		a.save()
+	} else {
+		a.player.Play()
+	}
+}
