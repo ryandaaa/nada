@@ -34,6 +34,7 @@ type settings struct {
 	PanelWidth                  float32
 	LastList                    string
 	ThemeMode                   string
+	CanvasMode                  string
 	NoOnlineArt                 bool
 	Root                        string
 	Dark, Slim, Shuffle, Repeat bool

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"github.com/dhowden/tag"
 	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
@@ -25,10 +24,7 @@ func (a *app) albumArt(path string) (src ui.ImageSource) {
 	defer f.Close()
 	if m, e := tag.ReadFrom(f); e == nil {
 		if pic := m.Picture(); pic != nil && len(pic.Data) < 24<<20 {
-			src = square(pic.Data)
-			if src != nil {
-				a.tint = tint(pic.Data)
-			}
+			src, a.tint = artworkSample(pic.Data)
 			return src
 		}
 	}
@@ -150,24 +146,30 @@ func (s screen) footer() {
 	})
 }
 
-func tint(data []byte) ui.Color {
-	img, _, e := image.Decode(bytes.NewReader(data))
-	if e != nil {
+func tintImage(img image.Image) ui.Color {
+	if img == nil {
 		return ui.Transparent
 	}
-	var r, g, b, count uint64
+	var r, g, b, count float64
 	rect := img.Bounds()
 	for x := rect.Min.X; x < rect.Max.X; x += max(1, rect.Dx()/16) {
 		for y := rect.Min.Y; y < rect.Max.Y; y += max(1, rect.Dy()/16) {
-			rr, gg, bb, _ := img.At(x, y).RGBA()
-			r += uint64(rr)
-			g += uint64(gg)
-			b += uint64(bb)
-			count++
+			rr, gg, bb, alpha := img.At(x, y).RGBA()
+			if alpha < 8192 {
+				continue
+			}
+			// Prefer meaningful chromatic pixels, without ignoring neutrals or
+			// letting a transparent corner darken the whole canvas.
+			red, green, blue := float64(rr)/float64(alpha), float64(gg)/float64(alpha), float64(bb)/float64(alpha)
+			weight := .35 + max(red, green, blue) - min(red, green, blue)
+			r += red * weight
+			g += green * weight
+			b += blue * weight
+			count += weight
 		}
 	}
 	if count == 0 {
 		return ui.Transparent
 	}
-	return ui.RGB(uint8(r/count>>8), uint8(g/count>>8), uint8(b/count>>8))
+	return ui.RGB(uint8(r/count*255), uint8(g/count*255), uint8(b/count*255))
 }

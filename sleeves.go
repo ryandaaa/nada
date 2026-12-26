@@ -24,7 +24,7 @@ func (a *app) sleeve(t track, online bool) ui.ImageSource {
 	if a.stock[i] == nil {
 		files, _ := photos.ReadDir("sleeves")
 		data, _ := photos.ReadFile("sleeves/" + files[i].Name())
-		a.stock[i] = square(data)
+		a.stock[i], a.stockTint[i] = artworkSample(data)
 	}
 	if !online || a.NoOnlineArt || a.dir == "" {
 		return a.stock[i]
@@ -36,25 +36,29 @@ func (a *app) sleeve(t track, online bool) ui.ImageSource {
 		a.requested[i] = true
 		dir := a.dir
 		go func() {
-			src := stockPhoto(dir, stockIDs[i], getArt)
+			src, color := stockPhotoSample(dir, stockIDs[i], getArt)
 			if src != nil {
-				mygo.RunOnMain(func() { a.remoteStock[i] = src; a.refresh() })
+				mygo.RunOnMain(func() { a.remoteStock[i], a.remoteTint[i] = src, color; a.refresh() })
 			}
 		}()
 	}
 	return a.stock[i]
 }
 func stockPhoto(dir string, id int, fetch func(string) []byte) ui.ImageSource {
+	src, _ := stockPhotoSample(dir, id, fetch)
+	return src
+}
+func stockPhotoSample(dir string, id int, fetch func(string) []byte) (ui.ImageSource, ui.Color) {
 	file := filepath.Join(dir, "scenes", fmt.Sprintf("picsum-%d.jpg", id))
 	if b, e := os.ReadFile(file); e == nil {
-		if src := square(b); src != nil {
-			return src
+		if src, color := artworkSample(b); src != nil {
+			return src, color
 		}
 	}
 	data := fetch(fmt.Sprintf("https://picsum.photos/id/%d/800/800", id))
-	src := square(data)
+	src, color := artworkSample(data)
 	if src != nil && os.MkdirAll(filepath.Dir(file), 0700) == nil {
 		os.WriteFile(file, data, 0600)
 	}
-	return src
+	return src, color
 }

@@ -15,6 +15,7 @@ type uiState struct {
 	panel, leaving, pop string
 	popAt, eqAt         time.Time
 	eq                  float64
+	sourceOpen          bool
 	selected            map[string]bool
 	anchor              int
 	contentW            float32
@@ -32,6 +33,7 @@ func init() {
 }
 func (a *app) resetPage() {
 	a.resetEdit()
+	a.sourceOpen = false
 	a.pick = ""
 	a.cached = false
 	a.selected = nil
@@ -99,6 +101,7 @@ func (s screen) preferences() {
 				s.option(name, s.ThemeMode == "System" && name == "System" || s.ThemeMode != "System" && (name == "Dark" && s.Dark || name == "Light" && !s.Dark), func() { s.ThemeMode = name; s.Dark = name == "Dark"; s.chromeColor = ""; s.save() })
 			}
 		})
+		s.canvasPreferences()
 		s.text("Interface scale").Font("Onest Bold")
 		ui.Row(c).Wrap().Gap(8).Children(func() {
 			for _, n := range []int{0, 75, 80, 90, 100, 110, 125, 150, 175, 200} {

@@ -10,12 +10,13 @@ import (
 )
 
 type drawerState struct {
-	stock, remoteStock   [len(stockIDs)]ui.ImageSource
-	requested            [len(stockIDs)]bool
-	resizing             bool
-	queueList, lyricList ui.ListState
-	lineIndex            int
-	queueEmpty           bool
+	stock, remoteStock    [len(stockIDs)]ui.ImageSource
+	stockTint, remoteTint [len(stockIDs)]ui.Color
+	requested             [len(stockIDs)]bool
+	resizing              bool
+	queueList, lyricList  ui.ListState
+	lineIndex             int
+	queueEmpty            bool
 }
 
 func (s screen) workspace() {
@@ -91,7 +92,7 @@ func (s screen) nowPlaying(width float32) {
 	if art == nil {
 		art = s.sleeve(t, true)
 	}
-	ui.Scroll(c.Key("sleeve:" + s.Last)).Grow(1).Basis(0).Gap(16).Children(func() {
+	ui.Scroll(c.Key("sleeve:" + s.Last)).Grow(1).Basis(0).Gap(16).Scrollbars(false).Label("Now playing content").Children(func() {
 		ui.Image(c, art).Size(width, width).Fit(ui.Cover).Radius(17).Cursor(ui.CursorPointer).Label("Fullscreen artwork").OnClick(func() { s.full(true) })
 		ui.Column(c).Label("Track details").Gap(5).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {

@@ -24,7 +24,7 @@ type browserState struct {
 	scene, prior ui.ImageSource
 }
 
-func square(data []byte) ui.ImageSource {
+func squareImage(data []byte) image.Image {
 	cfg, _, e := image.DecodeConfig(bytes.NewReader(data))
 	if e != nil || cfg.Width > 8192 || cfg.Height > 8192 || int64(cfg.Width)*int64(cfg.Height) > 25000000 {
 		return nil
@@ -41,8 +41,23 @@ func square(data []byte) ui.ImageSource {
 	}); ok {
 		img = sub.SubImage(image.Rect(x, y, x+side, y+side))
 	}
-	return ui.NewBitmap(img)
+	return img
 }
+
+func square(data []byte) ui.ImageSource {
+	if img := squareImage(data); img != nil {
+		return ui.NewBitmap(img)
+	}
+	return nil
+}
+
+func artworkSample(data []byte) (ui.ImageSource, ui.Color) {
+	if img := squareImage(data); img != nil {
+		return ui.NewBitmap(img), tintImage(img)
+	}
+	return nil, ui.Transparent
+}
+
 func getArt(address string) []byte {
 	client := http.Client{Timeout: 7 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error {
 		if len(via) > 4 || r.URL.Scheme != "https" || !allowed(r.URL.Hostname()) {

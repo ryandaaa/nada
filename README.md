@@ -2,11 +2,11 @@
 
 Native desktop player built with Go and MyGo. Onest is embedded. The sidebar wordmark and launcher initial are custom SVG outlines.
 
-![Nada home](docs/screens/17-Expanded.png)
+![Nada home](docs/screens/18-Light.png)
 
 ## Debian 13 · amd64
 
-For a downloaded package, run `sudo apt install ./nada_0.3.5_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. Use Refresh after adding files.
+For a downloaded package, run `sudo apt install ./nada_0.3.6_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. Use Refresh after adding files.
 
 If building from a checkout, install Go 1.27.3 or later and run
 
@@ -21,8 +21,8 @@ Run `sh packaging/debian.sh` on Debian to build the package in dist. The Linux d
 
 ## Listening
  
-- Settings controls theme and interface scaling. Small windows cap zoom to keep controls accessible. Native title bar colors depend on desktop support.
-- Selecting a track opens Now Playing. Queue shares the right panel. Press Escape to exit fullscreen.
+- Settings controls theme, interface scaling, and canvas color. Choose Artwork for an automatic cover-derived canvas or a static Mist, Sage, Lavender, Rose, Peach, or Sky preset. The main and playback surfaces stay neutral. Small windows cap zoom to keep controls accessible. Native title bar colors depend on desktop support.
+- Selecting a track opens Now Playing. Its scroll indicators are hidden, while wheel/trackpad and keyboard scrolling remain available. Library sources use a split dropdown with a keyboard-accessible list. Queue shares the right panel. Press Escape to exit fullscreen.
 - Now Playing prefers embedded art. Without it, the panel selects one of six bundled photographs and can fetch a cached Picsum replacement by numeric ID. No track details are sent for panel photos. Local only keeps the bundled photos.
 - Fullscreen online artwork is enabled by default. It sends artist and title to iTunes Search, then uses a numeric Picsum seed if needed. Images are cached locally. Choose Settings → Local only to disable lookups.
 
@@ -47,7 +47,7 @@ This is experimental. Local playback requires no Telegram account. The connector
 
 Keep the key and API credentials in your local password manager. Never put them in source control. TDLib uses the key for its database. Downloaded media and Nada state are ordinary files. Signing out is not a secure wipe. Session data and cache live under the Nada config directory in telegram/.
 
-Open Library → Manage Telegram → Connect Telegram, authenticate, then select Saved Messages or enter an accessible chat ID or @channel. Nada requests up to 100 recent audio messages per selected source. It does not upload tracks, send messages, delete messages or send read acknowledgements. Telegram may still update account presence. Choose Library → Telegram to see results. Playback waits for a full download into the TDLib cache. Reconnect and index the same sources after restarting. There is no live sync, pagination, general document indexing, automatic deduplication across providers or cache quota UI in this version. Live login and downloads have not been verified. Use Sign out before switching accounts.
+Open Library → Manage Telegram → Connect Telegram, authenticate, then select Saved Messages or enter an accessible chat ID or @channel. Nada requests up to 100 recent audio messages per selected source. It does not upload tracks, send messages, delete messages or send read acknowledgements. Telegram may still update account presence. Choose Library → source dropdown → Telegram to see results. Playback waits for a full download into the TDLib cache. Reconnect and index the same sources after restarting. There is no live sync, pagination, general document indexing, automatic deduplication across providers or cache quota UI in this version. Live login and downloads have not been verified. Use Sign out before switching accounts.
 
 ## Verification
 
