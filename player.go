@@ -59,12 +59,11 @@ func (s screen) slider(label string, v *float64, limit float64) ui.Element {
 		p.Fill(ui.Rect{X: x - 2, Y: y - 11, W: 4, H: 22}, color, 2)
 	})
 }
-func (s screen) footer() {
-	s.telegramTransferView()
+func (s screen) playbackSnapshot() (pos, d time.Duration, action string) {
 	c := s.c
 	t := s.songs[s.Last]
-	pos, d := s.Position, t.Length
-	action := "Play"
+	pos, d = s.Position, t.Length
+	action = "Play"
 	if p := s.player; p != nil {
 		pos = s.trackPosition()
 		d = s.trackDuration()
@@ -80,6 +79,14 @@ func (s screen) footer() {
 			s.msg = e.Error()
 		}
 	}
+	return
+}
+
+func (s screen) footer() {
+	s.telegramTransferView()
+	c := s.c
+	t := s.songs[s.Last]
+	pos, d, action := s.playbackSnapshot()
 	w, _ := c.Size()
 	bar := ui.Row(c).Height(100).Label("Playback bar")
 	if s.immersive {
@@ -143,6 +150,9 @@ func (s screen) footer() {
 			}
 			if w > 1000 {
 				s.button("Lyrics", "", s.panel == "Lyrics", func() { s.switchPanel("Lyrics") })
+			}
+			if w > 1240 && !s.immersive {
+				s.button("Mini player", "", false, s.toggleMini)
 			}
 			if w > 820 {
 				s.button("Expand", "", s.immersive, func() { s.full(!s.immersive) })

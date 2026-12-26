@@ -13,21 +13,21 @@ import (
 // receives an ordinary snapshot of matching keys so future metadata edits
 // cannot unexpectedly change an already-playing queue.
 type smartPlaylistState struct {
-	smartDraftRule                     string
-	smartRuleEditing                   bool
-	smartCacheRule                     string
-	smartCacheLibrary, smartCacheLikes uint64
-	smartCachePaths, smartCacheSongs   int
-	smartCacheKeys                     []string
-	smartCacheDuration                 time.Duration
-	smartCacheValid                    bool
+	smartDraftRule                                      string
+	smartRuleEditing                                    bool
+	smartCacheRule                                      string
+	smartCacheLibrary, smartCacheLikes, smartCacheStats uint64
+	smartCachePaths, smartCacheSongs                    int
+	smartCacheKeys                                      []string
+	smartCacheDuration                                  time.Duration
+	smartCacheValid                                     bool
 }
 
 func (a *app) smartPlaylistMatches(rule string) ([]string, time.Duration) {
-	if a.smartCacheValid && a.smartCacheRule == rule && a.smartCacheLibrary == a.collectionsEpoch && a.smartCacheLikes == a.searchEpoch && a.smartCachePaths == len(a.paths) && a.smartCacheSongs == len(a.songs) {
+	if a.smartCacheValid && a.smartCacheRule == rule && a.smartCacheLibrary == a.collectionsEpoch && a.smartCacheLikes == a.searchEpoch && a.smartCacheStats == a.statsEpoch && a.smartCachePaths == len(a.paths) && a.smartCacheSongs == len(a.songs) {
 		return a.smartCacheKeys, a.smartCacheDuration
 	}
-	a.smartCacheRule, a.smartCacheLibrary, a.smartCacheLikes = rule, a.collectionsEpoch, a.searchEpoch
+	a.smartCacheRule, a.smartCacheLibrary, a.smartCacheLikes, a.smartCacheStats = rule, a.collectionsEpoch, a.searchEpoch, a.statsEpoch
 	a.smartCachePaths, a.smartCacheSongs = len(a.paths), len(a.songs)
 	a.smartCacheKeys = nil
 	a.smartCacheDuration = 0
@@ -41,7 +41,7 @@ func (a *app) smartPlaylistMatches(rule string) ([]string, time.Duration) {
 		if seen[k] {
 			continue
 		}
-		if v, ok := a.songs[k]; ok && q.matches(v, k, a.Likes[k]) {
+		if v, ok := a.songs[k]; ok && q.matchesWithPlays(v, k, a.Likes[k], a.Stats[k].Plays) {
 			a.smartCacheKeys = append(a.smartCacheKeys, k)
 			seen[k] = true
 			if v.Length > 0 && a.smartCacheDuration <= time.Duration(math.MaxInt64)-v.Length {
@@ -126,7 +126,7 @@ func (s screen) smartCreatePage() {
 	ui.Column(c).MaxWidth(780).Gap(10).Children(func() {
 		ui.TextInput(c.Key("smart-name"), &s.draft).Label("Smart playlist name").Placeholder("Playlist name").Font("Onest").TextColor(s.ink).Background(s.soft).Height(44).Radius(12).AutoFocus()
 		ui.TextInput(c.Key("smart-query"), &s.smartDraftRule).Label("Smart playlist rule").Placeholder(`genre:ambient liked:yes`).Font("Onest").TextColor(s.ink).Background(s.soft).Height(44).Radius(12).Tooltip(librarySearchHelp)
-		s.text(`Examples: format:flac, artist:"Name", year:2025 liked:yes`).FontSize(12).TextColor(s.mut)
+		s.text(`Examples: format:flac, duration:>=5m, plays:0`).FontSize(12).TextColor(s.mut)
 		if s.msg != "" {
 			s.text(s.msg).TextColor(s.mut).FontSize(13)
 		}

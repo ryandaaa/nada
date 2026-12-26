@@ -9,15 +9,15 @@ import (
 )
 
 type commandState struct {
-	commandOpen                            bool
-	commandQuery                           string
-	commandIndex                           int
-	commandList                            ui.ListState
-	priorVolume                            float64
-	commandTrackQuery                      string
-	commandTrackLibrary, commandTrackLikes uint64
-	commandTrackKeys                       []string
-	commandTrackValid                      bool
+	commandOpen                                               bool
+	commandQuery                                              string
+	commandIndex                                              int
+	commandList                                               ui.ListState
+	priorVolume                                               float64
+	commandTrackQuery                                         string
+	commandTrackLibrary, commandTrackLikes, commandTrackStats uint64
+	commandTrackKeys                                          []string
+	commandTrackValid                                         bool
 }
 
 type nadaCommand struct {
@@ -28,6 +28,9 @@ type nadaCommand struct {
 func (a *app) openCommands() {
 	if a.modal {
 		return
+	}
+	if a.mini {
+		a.exitMini()
 	}
 	a.commandOpen = true
 	a.commandQuery = ""
@@ -68,6 +71,10 @@ func (a *app) shortcutActions(c *ui.Context) {
 	}
 	ctrl := func(mods ui.Modifiers, key ui.Key) bool {
 		return c.Shortcut(ui.Ctrl|mods, key) || c.Shortcut(ui.Cmd|mods, key)
+	}
+	if ctrl(ui.Shift, ui.KeyM) && !c.ShortcutRepeated() {
+		a.toggleMini()
+		return
 	}
 	if ctrl(0, ui.KeyK) && !c.ShortcutRepeated() {
 		a.openCommands()
@@ -159,6 +166,7 @@ func (a *app) commandResults() []nadaCommand {
 		{"Toggle theme", "", "Theme", func() { a.Dark = !a.Dark; a.ThemeMode = ""; a.save() }},
 		{"Mute / unmute", "Ctrl M", "Volume", a.toggleMute},
 		{"Immersive mode", "F11", "Expand", func() { a.full(!a.immersive) }},
+		{"Mini player", "Ctrl Shift M", "Mini player", a.toggleMini},
 		{"Set A–B loop start", "", "Repeat", a.setABStart},
 		{"Set A–B loop end", "", "Repeat", a.setABEnd},
 		{"Clear A–B loop", "", "Repeat", a.clearABLoop},
@@ -175,14 +183,14 @@ func (a *app) commandResults() []nadaCommand {
 	if q != "" && len(out) < 12 {
 		query := compileLibrarySearch(a.commandQuery)
 		if !a.commandTrackValid || a.commandTrackQuery != a.commandQuery ||
-			a.commandTrackLibrary != a.collectionsEpoch || a.commandTrackLikes != a.searchEpoch {
+			a.commandTrackLibrary != a.collectionsEpoch || a.commandTrackLikes != a.searchEpoch || a.commandTrackStats != a.statsEpoch {
 			a.commandTrackQuery = a.commandQuery
-			a.commandTrackLibrary, a.commandTrackLikes = a.collectionsEpoch, a.searchEpoch
+			a.commandTrackLibrary, a.commandTrackLikes, a.commandTrackStats = a.collectionsEpoch, a.searchEpoch, a.statsEpoch
 			a.commandTrackValid = true
 			a.commandTrackKeys = nil
 			if query.invalid == "" {
 				for _, k := range a.paths {
-					if t, ok := a.songs[k]; ok && query.matches(t, k, a.Likes[k]) {
+					if t, ok := a.songs[k]; ok && query.matchesWithPlays(t, k, a.Likes[k], a.Stats[k].Plays) {
 						a.commandTrackKeys = append(a.commandTrackKeys, k)
 						if len(a.commandTrackKeys) >= 12 {
 							break

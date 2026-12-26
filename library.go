@@ -66,12 +66,14 @@ type settings struct {
 	Position                    time.Duration
 }
 type app struct {
+	miniPlayerState
 	spectrumPlaybackState
 	smartPlaylistState
 	abLoopState
 	appStateWriter
 	queueViewCache
 	searchEpoch uint64
+	statsEpoch  uint64
 	libraryHealthState
 	artworkLoader
 	stateStore stateStore
@@ -399,10 +401,11 @@ func (a *app) current() *playlist {
 type visibleTrackKey struct {
 	page, source, query, sort string
 	adding, reverse           bool
+	statsEpoch                uint64
 }
 
 func (a *app) visible() []string {
-	key := visibleTrackKey{a.page, a.source, a.query, a.sortBy, a.adding, a.reverse}
+	key := visibleTrackKey{page: a.page, source: a.source, query: a.query, sort: a.sortBy, adding: a.adding, reverse: a.reverse, statsEpoch: a.statsEpoch}
 	if a.cached && key == a.trackKey {
 		return a.visibleKeys
 	}
@@ -459,7 +462,7 @@ func (a *app) filter() []string {
 			if !ok || a.page == "Liked Songs" && !a.Likes[k] {
 				continue
 			}
-			if q.matches(t, k, a.Likes[k]) {
+			if q.matchesWithPlays(t, k, a.Likes[k], a.Stats[k].Plays) {
 				out = append(out, k)
 			}
 		}
@@ -473,6 +476,9 @@ func (a *app) filter() []string {
 	return out
 }
 func (a *app) nav(page string) {
+	if a.mini {
+		a.exitMini()
+	}
 	if page != telegramCachePage {
 		a.cancelTelegramCacheReview()
 		a.tg.cacheConfirmKey = ""

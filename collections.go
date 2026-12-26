@@ -40,6 +40,7 @@ type collectionsState struct {
 	collectionsReturnPage, collectionsReturnQuery string
 	collectionsSearchKind, collectionsSearchQuery string
 	collectionsSearchResults                      []*musicCollection
+	collectionsSearchStats                        uint64
 }
 
 func init() {
@@ -282,7 +283,7 @@ func (a *app) collectionTitle(page string) string {
 func (a *app) collectionGroups(kind, query string) []*musicCollection {
 	a.ensureCollectionKind(kind)
 	key := strings.TrimSpace(query)
-	if a.collectionsSearchKind == kind && a.collectionsSearchQuery == key {
+	if a.collectionsSearchKind == kind && a.collectionsSearchQuery == key && a.collectionsSearchStats == a.statsEpoch {
 		return a.collectionsSearchResults
 	}
 	groups := a.collectionsByKind[kind]
@@ -303,7 +304,7 @@ func (a *app) collectionGroups(kind, query string) []*musicCollection {
 			match := plain && q.matches(track{Title: g.name, Artist: g.artist, Album: g.name}, "", false)
 			if !match {
 				for _, k := range g.tracks {
-					if t, ok := a.songs[k]; ok && q.matches(t, k, a.Likes[k]) {
+					if t, ok := a.songs[k]; ok && q.matchesWithPlays(t, k, a.Likes[k], a.Stats[k].Plays) {
 						match = true
 						break
 					}
@@ -314,7 +315,7 @@ func (a *app) collectionGroups(kind, query string) []*musicCollection {
 			}
 		}
 	}
-	a.collectionsSearchKind, a.collectionsSearchQuery, a.collectionsSearchResults = kind, key, out
+	a.collectionsSearchKind, a.collectionsSearchQuery, a.collectionsSearchResults, a.collectionsSearchStats = kind, key, out, a.statsEpoch
 	return out
 }
 func (a *app) openCollection(g *musicCollection) {

@@ -37,7 +37,9 @@ func (a *app) view(c *ui.Context) {
 	a.prepare(c)
 	a.shortcutActions(c)
 	if !a.modal && !a.commandOpen && c.Shortcut(0, ui.KeyEscape) {
-		if a.panel == "Edit metadata" {
+		if a.mini {
+			a.exitMini()
+		} else if a.panel == "Edit metadata" {
 			a.finishMetadata()
 		} else if a.editing {
 			a.editing = false
@@ -67,6 +69,10 @@ func (a *app) view(c *ui.Context) {
 	}
 	s.bg = a.canvasColor()
 	s.chrome()
+	if a.mini {
+		s.miniView()
+		return
+	}
 	if a.immersive {
 		s.stage()
 		s.commands()
@@ -227,7 +233,7 @@ func (s screen) content() {
 			if q := compileLibrarySearch(s.query); q.invalid != "" {
 				s.text(q.invalid).TextColor(s.mut)
 			} else if s.page == "Search" && q.empty() {
-				s.text("Try artist:\"Name\" or year:2025 or format:flac").FontSize(12).TextColor(s.mut)
+				s.text("Try artist:\"Name\", duration:>=5m or plays:0").FontSize(12).TextColor(s.mut)
 			}
 			if s.scanning {
 				s.text("Reading music folders…")

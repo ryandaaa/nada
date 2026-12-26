@@ -1,9 +1,11 @@
 package main
 
 import (
+	"math"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -11,7 +13,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-const librarySearchHelp = `Search words or "exact phrases". Use artist:, album:, albumartist:, genre:, year:, format:, source:local or source:telegram, and liked:yes or liked:no.`
+const librarySearchHelp = `Search words or "exact phrases". Use artist:, album:, albumartist:, genre:, year:, format:, source:local or source:telegram, liked:yes or liked:no, duration:>=5m (s/m/h), and plays:0 or plays:>=10. Plays count playback starts.`
 const maxLibrarySearchBytes = 4096
 const maxLibrarySearchTerms = 48
 
@@ -27,13 +29,17 @@ const (
 	searchFormat
 	searchSource
 	searchLiked
+	searchDuration
+	searchPlays
 )
 
 type librarySearchTerm struct {
-	field searchField
-	value string
-	n     int
-	flag  bool
+	field      searchField
+	value      string
+	n          int
+	flag       bool
+	comparison searchComparison
+	number     int64
 }
 
 type librarySearch struct {
@@ -76,9 +82,87 @@ func searchPrefix(s string) searchField {
 		return searchSource
 	case "liked":
 		return searchLiked
+	case "duration":
+		return searchDuration
+	case "plays":
+		return searchPlays
 	default:
 		return searchAny
 	}
+}
+
+type searchComparison uint8
+
+const (
+	searchEqual searchComparison = iota
+	searchLess
+	searchLessEqual
+	searchGreater
+	searchGreaterEqual
+)
+
+func searchComparator(value string) (searchComparison, string) {
+	for _, v := range []struct {
+		prefix     string
+		comparison searchComparison
+	}{
+		{"<=", searchLessEqual}, {">=", searchGreaterEqual}, {"<", searchLess}, {">", searchGreater}, {"=", searchEqual},
+	} {
+		if strings.HasPrefix(value, v.prefix) {
+			return v.comparison, value[len(v.prefix):]
+		}
+	}
+	return searchEqual, value
+}
+func (c searchComparison) matches(actual, expected int64) bool {
+	switch c {
+	case searchLess:
+		return actual < expected
+	case searchLessEqual:
+		return actual <= expected
+	case searchGreater:
+		return actual > expected
+	case searchGreaterEqual:
+		return actual >= expected
+	default:
+		return actual == expected
+	}
+}
+func unsignedSearchInteger(s string, maxValue int64) (int64, bool) {
+	if s == "" {
+		return 0, false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return 0, false
+		}
+	}
+	n, err := strconv.ParseUint(s, 10, 63)
+	if err != nil || n > uint64(maxValue) {
+		return 0, false
+	}
+	return int64(n), true
+}
+func durationSearchNumber(value string) (int64, bool) {
+	if len(value) < 2 {
+		return 0, false
+	}
+	var unit time.Duration
+	switch value[len(value)-1] {
+	case 's':
+		unit = time.Second
+	case 'm':
+		unit = time.Minute
+	case 'h':
+		unit = time.Hour
+	default:
+		return 0, false
+	}
+	n, ok := unsignedSearchInteger(value[:len(value)-1], math.MaxInt64/int64(unit))
+	if !ok {
+		return 0, false
+	}
+	return n * int64(unit), true
 }
 
 // Quotes can wrap all or part of a term. A field is recognized only before
@@ -109,8 +193,8 @@ func compileLibrarySearch(input string) librarySearch {
 		}
 		field := searchAny
 		value := raw
-		if at > 0 && at < len(raw)-1 {
-			if candidate := searchPrefix(raw[:at]); candidate != searchAny {
+		if at > 0 {
+			if candidate := searchPrefix(raw[:at]); candidate != searchAny && (at < len(raw)-1 || candidate == searchDuration || candidate == searchPlays) {
 				field = candidate
 				value = raw[at+1:]
 			}
@@ -124,6 +208,22 @@ func compileLibrarySearch(input string) librarySearch {
 				return
 			}
 			t.n = n
+		case searchDuration:
+			cmp, value := searchComparator(t.value)
+			n, ok := durationSearchNumber(value)
+			if !ok {
+				q.invalid = "Duration needs a nonnegative integer with s, m or h (e.g. duration:>=5m)."
+				return
+			}
+			t.comparison, t.number = cmp, n
+		case searchPlays:
+			cmp, value := searchComparator(t.value)
+			n, ok := unsignedSearchInteger(value, int64(^uint(0)>>1))
+			if !ok {
+				q.invalid = "Plays needs a nonnegative integer (e.g. plays:0 or plays:>=10)."
+				return
+			}
+			t.comparison, t.number = cmp, n
 		case searchFormat:
 			t.value = strings.TrimPrefix(t.value, ".")
 			if t.value == "" {
@@ -187,6 +287,9 @@ func (q librarySearch) empty() bool { return q.invalid == "" && len(q.terms) == 
 // text. The local extension is only a fallback when the scanner has not
 // identified a format; a Telegram identifier contains no searchable path.
 func (q librarySearch) matches(t track, key string, liked bool) bool {
+	return q.matchesWithPlays(t, key, liked, 0)
+}
+func (q librarySearch) matchesWithPlays(t track, key string, liked bool, plays int) bool {
 	if q.invalid != "" {
 		return false
 	}
@@ -234,6 +337,12 @@ func (q librarySearch) matches(t track, key string, liked bool) bool {
 			ok = strings.Contains(text(4), term.value)
 		case searchYear:
 			ok = t.Year == term.n
+		case searchDuration:
+			// Zero or negative duration means unknown; never interpret it
+			// as a zero-second recording or match a less-than predicate.
+			ok = t.Length > 0 && term.comparison.matches(int64(t.Length), term.number)
+		case searchPlays:
+			ok = term.comparison.matches(int64(max(0, plays)), term.number)
 		case searchFormat:
 			ok = format() == term.value || !telegram && strings.TrimPrefix(librarySearchFold(filepath.Ext(key)), ".") == term.value
 		case searchSource:

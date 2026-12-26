@@ -61,6 +61,7 @@ func (a *app) resetPage() {
 	a.anchor = 0
 }
 func (a *app) prepare(c *ui.Context) {
+	a.pollMini(c)
 	a.pollTelegramCacheReview()
 	if a.tg.cacheReviewJob != nil || a.tg.cacheReviewRescan {
 		c.After(150 * time.Millisecond)
@@ -85,7 +86,11 @@ func (a *app) prepare(c *ui.Context) {
 		z = 1
 	}
 	w, h := c.Size()
-	limit := max(.75, min(w*c.Zoom()/720, h*c.Zoom()/525))
+	minW, minH := float32(720), float32(525)
+	if a.mini {
+		minW, minH = 330, 190
+	}
+	limit := max(.75, min(w*c.Zoom()/minW, h*c.Zoom()/minH))
 	if c.Zoom() != min(z, limit) {
 		c.SetZoom(min(z, limit))
 	}
@@ -98,7 +103,7 @@ func (a *app) prepare(c *ui.Context) {
 			a.eq += min(.12, now.Sub(a.eqAt).Seconds())
 		}
 		a.eqAt = now
-		if !c.Preferences().ReduceMotion {
+		if !a.mini && !c.Preferences().ReduceMotion {
 			c.After(time.Second / 25)
 		}
 	} else {
@@ -264,7 +269,7 @@ func (s screen) privacySettingsPage() {
 func (s screen) shortcutSettingsPage() {
 	c := s.c
 	s.head("Keyboard shortcuts")
-	for _, row := range [][2]string{{"Command palette", "Ctrl K"}, {"Search music", "Ctrl F"}, {"Play/pause", "Space / Ctrl Space"}, {"Next / previous track", "Ctrl Shift → / ←"}, {"Seek 10 seconds", "Alt → / ←"}, {"Volume", "Ctrl ↑ / ↓"}, {"Mute / unmute", "Ctrl M"}, {"Queue", "Ctrl J"}, {"Now Playing", "Ctrl L"}, {"Settings", "Ctrl ,"}, {"Immersive mode", "F11"}, {"Undo removal", "Ctrl Z"}} {
+	for _, row := range [][2]string{{"Command palette", "Ctrl K"}, {"Search music", "Ctrl F"}, {"Play/pause", "Space / Ctrl Space"}, {"Next / previous track", "Ctrl Shift → / ←"}, {"Seek 10 seconds", "Alt → / ←"}, {"Volume", "Ctrl ↑ / ↓"}, {"Mute / unmute", "Ctrl M"}, {"Queue", "Ctrl J"}, {"Now Playing", "Ctrl L"}, {"Settings", "Ctrl ,"}, {"Immersive mode", "F11"}, {"Mini player", "Ctrl Shift M"}, {"Undo removal", "Ctrl Z"}} {
 		ui.Row(c).Height(34).AlignItems(ui.Center).Gap(12).Children(func() { s.text(row[0]).Grow(1); s.text(row[1]).TextColor(s.mut).FontSize(13) })
 	}
 }
@@ -314,6 +319,9 @@ func (a *app) show(p string) {
 	}
 }
 func (a *app) switchPanel(p string) {
+	if a.mini {
+		a.exitMini()
+	}
 	if a.immersive {
 		a.full(false)
 	}
@@ -323,6 +331,10 @@ func (a *app) switchPanel(p string) {
 	a.show(p)
 }
 func (a *app) full(on bool) {
+	if a.mini {
+		a.exitMini()
+		return
+	}
 	a.cancelOnlineScene()
 	a.immersive = on
 	a.motion = time.Now()

@@ -53,6 +53,7 @@ func (s screen) historyPage() {
 					v.LastPlayed = time.Time{}
 					s.Stats[k] = v
 				}
+				s.statsEpoch++
 				s.confirmHistory = false
 				s.save()
 			})

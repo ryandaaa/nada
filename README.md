@@ -1,14 +1,24 @@
-# nada
+<h1 align="center">nada</h1>
+<p align="center">A native desktop music player for your own library.</p>
 
-Native desktop player built with Go and MyGo. Current source milestone: 0.3.21. Onest is embedded. The sidebar wordmark and launcher initial are custom SVG outlines.
+<p align="center">
+  <a href="#get-started">Get started</a> &nbsp; <a href="#listening">Listening</a> &nbsp; <a href="#library">Library</a> &nbsp; <a href="#optional-telegram-source">Telegram</a> &nbsp; <a href="#verification">Verification</a>
+</p>
 
-![Nada home](docs/screens/18-Light.png)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screens/Showcase-Home-Dark.jpg">
+    <img alt="Nada native desktop music player, headless toolkit render" src="docs/screens/Showcase-Home-Light.jpg" width="100%">
+  </picture>
+</p>
 
-## Debian 13 amd64
+Built in Go with MyGo. Its interface is native, not a bundled web engine. Local playback needs no online account. New profiles use local artwork only.
 
-For a local Debian package you already have, run `sudo apt install ./nada_VERSION_amd64.deb`. Source checks do not publish packages or releases. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. Add up to eight folders using the Library folder button, Settings → Library, or a directory argument. The first configured folder remains the primary source; removing one removes library membership, not files. A single optional watcher indexes changes and private per-folder metadata caches speed up startup; Refresh re-reads tags.
+**Current source milestone: 0.3.22.** The screenshots use fictitious metadata and bundled photographs. Source checks do not publish installer packages or releases.
 
-If building from a checkout, install Go 1.27.3 or later and run
+## Get started
+
+For a local Debian package you already have, use `sudo apt install ./nada_VERSION_amd64.deb` (replace the filename with your package). For a source checkout, install Go as specified in `go.mod`:
 
 ```sh
 go mod verify
@@ -17,57 +27,79 @@ go build -o nada .
 ./nada "$HOME/Music"
 ```
 
-Run `sh packaging/debian.sh` on Debian to build the package in dist. The Linux desktop backend uses GTK 3. Playback uses PulseAudio or ALSA. No web engine is used for the UI.
+On Debian, `sh packaging/debian.sh` creates a package in `dist` when you explicitly run it. Linux uses GTK 3 and PulseAudio or ALSA. The GitHub source CI checks Linux amd64/arm64, Windows amd64 and macOS Intel/Apple Silicon. These are source builds, not proof of runtime behavior on every desktop.
 
 ## Listening
 
-- Categorized Settings for Appearance, Playback, Library, Privacy and Shortcuts. Native command palette can jump to Playback settings.
-- Experimental five-band equalizer (80 Hz, 250 Hz, 1 kHz, 4 kHz, 10 kHz, ±12 dB, Flat/Bass/Vocal/Treble). Actual per-stream PCM biquad filters, conservative headroom, bit-exact disabled bypass, live changes after the decoder buffer. Off by default.
-- Library backup (.nadabackup): import/export a bounded local portable document with playlists/descriptions/likes and local metadata/artwork/imported lyrics. Merge preserves existing data, matches indexed files by unique root-relative path across configured sources, skips and reports ambiguous matches, and previews the merge. Audio, Telegram data, history and absolute library root are excluded.
-- Explicit Open files, desktop Open With and single-instance handoff support. Up to 256 explicitly chosen standalone local tracks can be retained outside the watched music folders. Native desktop file dialogs and IPC still need physical verification.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screens/Showcase-NowPlaying-Dark.jpg" alt="Now Playing panel"></td>
+    <td width="50%"><img src="docs/screens/31-Source-Spectrum.jpg" alt="Immersive playback with measured source spectrum"></td>
+  </tr>
+</table>
 
+- Queue with Repeat Off/All/One, persistent shuffle order, drag reorder, Clear and Undo. Save the current and remaining queue as a static playlist without restarting playback.
+- ReplayGain Track/Album uses existing tags and a peak cap. Five-band PCM equalizer (80 Hz, 250 Hz, 1 kHz, 4 kHz, 10 kHz, ±12 dB), presets, stereo pan, pitch-preserving speed 0.5×–2×, volume and mute.
+- Experimental opt-in lossless gapless playback for 2–12 compatible local WAV/FLAC tracks, one continuous decoded PCM timeline at 1×. Optional 2–10 second crossfade overlaps two actual streams, where eligible. Incompatible formats, transport modes or DSP use ordinary transitions.
+- Waveform analysis from the local decoded track, on demand. A–B practice loop marks a track-relative segment (minimum 250 ms) and repeats real decoded audio. Local timed LRC and plain TXT lyrics with import, offset, follow and click-to-seek.
+- Mini player keeps the same session in a compact native window, with optional keep-above request, seek, volume, transport and restore. Actual WM behavior depends on the desktop. Immersive view and optional 24-band source spectrum derived from decoded PCM after EQ. It is not a physical output meter. Sleep timer (minute presets or end-of-track). 
+- Linux MPRIS service exposes transport, track metadata, seek/rate, repeat/shuffle, volume and capability state when a session bus is available. Hosted Linux CI verifies metadata through an actual isolated D-Bus service; desktop widget interaction remains unverified.
 
-- Mature queue: repeat Off/All/One, persisted shuffle permutation without repeats within a cycle, original queue order retained on unshuffle, reorder only upcoming tracks, clear and undo without losing later additions. Off stops after the final track. Previous restarts the current track after three seconds. Save queue creates a static playlist from the current plus available upcoming tracks in actual playback order, without restarting playback or altering the queue; already played and repeat wraps are excluded.
-- A–B practice loop: temporarily mark a track-relative start/end in the expanded waveform, replay a real native decoder segment (minimum 250ms), clear on outside seek, skip, repeat or sleep activation. Works paused and at 0.75x in native clock tests; not persisted.
-- Explicit Telegram offline download, real byte/speed progress and cancellation; selecting the same track for play promotes that transfer, and stale completions never autoplay. Full download only, no progressive streaming.
-- Save a structured search as a custom smart playlist. The rule updates with your library; playback and M3U export take a snapshot. Portable Nada backup preserves the rule without media or account data.
-- Additional local codecs: AIFF/AIFC integer PCM (8/16/24/32-bit mono/stereo, NONE/twos/sowt) and ALAC/FLAC in nonfragmented M4A. Unsupported AAC/Opus and compressed AIFC are not advertised as supported; invalid new-format files are skipped and cached by stat.
-- Unicode-aware search: multiword terms, quoted phrases and metadata filters such as `artist:"Name"`, `genre:ambient`, `year:2025`, `format:flac`, `source:telegram`, `liked:yes`.
-- On-demand Library health review: bounded SHA-256 and size checks distinguish exact duplicate files from possible artist/title matches; no deletion or media modification.
-- Experimental opt-in gapless lossless playback: 2–12 compatible local WAV/FLAC tracks, one continuous decoded PCM timeline at 1×. Track-relative seek, history and queue edits remain independent; incompatible formats, DSP, shuffle/repeat and sleep timers use normal transitions. Physical audio output not yet verified.
-- Experimental crossfade (Off by default, 2–10 seconds) overlaps two actual streams with complementary gains and promotes the already playing next track. Only local or cached, sufficiently long tracks at 1×, repeat/shuffle/sleep off; normal transitions otherwise. Not sample-exact gapless.
-- Optional real decoded waveform in the Now Playing/Track details panel. Expand on demand; local/cached audio only, bounded analysis and cache. Seek the current track or preview another without playback.
-- Local lyrics support timed LRC and plain TXT sidecars or import a user-selected file; sync delay adjustment in 250 ms increments, follow toggle, and click to seek timed lines. No online lyric requests.
-- Track menu includes metadata edit, copy track name/path and show in folder for available local/cached files.
+<p align="center"><img src="docs/screens/34-Mini-Player-Dark.jpg" alt="Compact mini player" width="420"></p>
 
+Playback capabilities depend on formats and active settings. Actual physical DAC/output quality and all desktop window-manager combinations have not been verified. Use the operating system to choose an audio device.
 
-- Browse Folders and Genres, or Artists and Albums, grouped by artist/album artist (so identically named albums by different artists stay separate); albums use disc/track order when tagged. Search collections or open a group and play its visible tracks. Local artwork only.
-- Import local M3U/M3U8 playlists from Home or New playlist. Export a playlist from its menu. Relative, absolute and local file URI paths are matched only to indexed local tracks. Network URLs and Telegram entries are never fetched or exported; unavailable and duplicate counts are reported.
-- Ctrl+K opens a native searchable command palette, Ctrl+F opens Search, Space (outside text fields) or Ctrl+Space toggles playback, Ctrl+Shift+Left/Right changes tracks, Alt+Left/Right seeks 10 seconds, Ctrl+Up/Down adjusts volume, Ctrl+M mutes, Ctrl+J opens Queue, Ctrl+L opens Now Playing, Ctrl+, opens Settings, F11 toggles immersive mode and Ctrl+Z undoes a recent removal. On macOS the corresponding Command shortcuts are supported.
-- Listening history preserves up to 2,000 playback starts, grouped by local date, with search and an explicit clear action. It is not a listening-time metric.
-- Playback speed from 0.5× to 2×, optional pitch preservation, stereo pan with center reset; MPRIS Rate reflects actual playback rate. Use the operating system to choose an audio output; a device picker is not implemented.
+## Library
 
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screens/Showcase-Library-Light.jpg" alt="Library and sortable tracks"></td>
+    <td width="50%"><img src="docs/screens/30-Smart-Playlist-Dark.jpg" alt="Smart playlist with a saved rule"></td>
+  </tr>
+</table>
 
-- Configured music folders are checked every five seconds by a single incremental scanner; unchanged files are not decoded again. Disable automatic watching in Settings. Offline folders retain the last valid metadata and playlist/queue references; offline tracks remain visible but are skipped for playback. Reconnect the original location, or explicitly confirm a replacement if its identity changed. No audio files are moved or deleted.
-- Home has local smart playlists: Recently added (first indexed), Most played (playback starts since this version), Never played and Recently played. No listening analytics leave Nada.
-- Edit title, artist, album, album artist, disc number, track number, genre, year and artwork in the Track details panel. Multi-select to apply shared fields. Overrides are saved only in the local Nada config; original audio and images are untouched. Reset restores original tags.
-- Playback settings support ReplayGain Track or Album (tag-based, with peak cap; no automatic analysis). Missing tags remain unchanged. Sleep timer has minute presets or end-of-track; hover over the seek bar for a timestamp. Undo is available after removing a track from a playlist or queue. Saved queue clearing, seek position and volume survive restart.
+- Add up to eight music folders through Library or Settings, or open explicit local files. Single incremental watcher, private per-folder metadata cache and manual Refresh. Unavailable folders preserve last valid metadata and playback references. A changed physical location must be explicitly accepted; original files and playlist references are not deleted. Conservative signatures can require reconfirmation after a re-mount.
+- Browse artists, albums (album artist/disc/track order), folders and genres. Search words, quoted phrases and field filters such as `artist:"Name"`, `genre:ambient`, `year:2025`, `format:flac`, `source:telegram`, `liked:yes`, `duration:>=5m` and `plays:>=10` (playback starts, not time heard). Save a structured search as a dynamic smart playlist.
+- Local formats: MP3, FLAC, Ogg Vorbis, WAV, AIFF/AIFC integer PCM (8/16/24/32-bit mono/stereo) and ALAC/FLAC in nonfragmented M4A. AAC, Opus, compressed AIFC, and generic video MP4 are not supported by this build.
+- Liked songs, local history (up to 2,000 playback starts), Recently added, Most played, Never played and Recently played. No listening analytics are sent by Nada.
+- Edit title, artist, album, album artist, disc/track, genre, year and artwork in Track details; batch edit shared fields. Overrides stay in Nada, not in the original audio files.
+- Import/export local M3U/M3U8 to indexed tracks. Portable `.nadabackup` preview and merge of playlist rules/references, likes, local metadata/artwork and imported lyrics. Unique root-relative matches only; ambiguous matches are skipped and reported. No audio, Telegram data, history or absolute library root in the backup.
+- Library health review distinguishes exact duplicates (bounded SHA-256 and size) from possible artist/title matches. No automatic deletion.
+- State saves preserve the previous validated generation; recover corrupt settings with a visible warning. A compact generation-bound checkpoint saves transport, and coalesced full-state snapshots avoid repeated large writes on the UI thread.
 
- 
-- Settings controls theme, interface scaling, and canvas color. Choose Artwork for an automatic cover-derived canvas or a static Mist, Sage, Lavender, Rose, Peach, or Sky preset. The main and playback surfaces stay neutral. Small windows cap zoom to keep controls accessible. Native title bar colors depend on desktop support.
-- Selecting a track opens a separate Track details panel without interrupting playback. Now Playing scroll indicators are hidden, while wheel/trackpad and keyboard scrolling remain available. Library sources use a split dropdown with a keyboard-accessible list. Queue shares the right panel. Press Escape to exit fullscreen.
-- Now Playing prefers embedded art. Without it, the panel selects one of six bundled photographs and can fetch a cached Picsum replacement by numeric ID. No track details are sent for panel photos. Local only keeps the bundled photos.
-- New profiles use local artwork only. If you explicitly enable online artwork, fullscreen searches iTunes with artist/title and falls back to Picsum with a numeric seed. Images are cached locally. Switching to Local only cancels in-flight lookups and clears remote in-memory artwork; it cannot retract requests already sent. Existing preferences are preserved.
+## Interface
 
-- Search matches title, artist, album, album artist, genre and structured filters. Local formats are MP3, FLAC, Ogg Vorbis, WAV, supported PCM AIFF/AIFC and lossless M4A (ALAC/FLAC). File names provide a fallback for missing tags.
-- Click a title to inspect it, or its row number/play icon to play its visible collection. Repeat and shuffle follow the queue controls; repeat Off stops at the final track.
-- Click + beside Playlists to create a list. Use + on a row to choose playlists, then Done to apply. Ctrl and Shift select multiple songs. Open the floating overflow menu at the pointer for queue actions. Minus removes a reference from the list or queue and leaves the file in place.
-- Playlist cover and name scroll away, while search and sortable column headers pin to the top. Rename from the pencil next to the title. Use Cover on a playlist to select a PNG or JPEG. Drag the cover to reposition it. Keep the image at its original path.
-- Click the artwork or expand control for immersive playback. Matching local files such as Track.flac and Track.lrc enable timed text. Click a line to seek.
-- Favorites, playlists, queue, theme, volume and playback position are local. On Linux this state is stored in the Nada directory under XDG_CONFIG_HOME or ~/.config. State saves keep a previous validated generation and recover corrupt settings with a visible warning. A small generation-bound transport checkpoint persists position/volume without rewriting the entire library state. The native UI queues coalesced full-state snapshots to one background writer; transaction-critical metadata/backup/lyrics changes and graceful shutdown use a durable barrier. The desktop single-instance lock forwards later launches to the running window where supported.
-- Linux exposes transport, track metadata, seek/rate, repeat/shuffle, volume and capability properties on org.mpris.MediaPlayer2.Nada when a session bus is available. A real desktop D-Bus session remains unverified in the sandbox.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screens/Showcase-Playlist-Light.jpg" alt="Playlist cover and sortable songs"></td>
+    <td width="50%"><img src="docs/screens/26-Metadata-Dark.jpg" alt="Track details and metadata editor"></td>
+  </tr>
+</table>
 
-- Optional immersive source spectrum: real decoded PCM after EQ drives 24 frequency bands; unavailable or overlapping audio hides the meter rather than simulating it. This is not a physical output meter.
+Onest is embedded. Choose System, Light or Dark, an artwork-derived canvas or calm static pastel presets, and interface scale from 75–200% (limited by window size). Native title bar behavior depends on the desktop.
+
+Click a track to inspect it without interrupting playback, or use its row's play control to begin. Playlist covers and title scroll away; search and sortable headers stay at the top. Use the pencil to rename a playlist, and the cover picker to set and reposition an image. Queue and track details share the right-side panel. Desktop Open With and local file-drop import are available; physical desktop dialogs and drag/drop still need verification.
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl K | Command palette |
+| Ctrl F | Search music |
+| Space / Ctrl Space | Play or pause |
+| Ctrl Shift ← / → | Previous / next track |
+| Alt ← / → | Seek 10 seconds |
+| Ctrl ↑ / ↓ | Volume |
+| Ctrl M | Mute / unmute |
+| Ctrl J / L | Queue / Now Playing |
+| Ctrl , | Settings |
+| F11 | Immersive mode |
+| Ctrl Shift M | Mini player |
+| Ctrl Z | Undo removal |
+
+Use Command instead of Ctrl where appropriate on macOS.
+
+### Artwork privacy
+
+New profiles are local-only. Embedded art and six bundled photographs work without network access. Opt-in online artwork can send artist and title to iTunes Search and a numeric seed to Picsum. Switching back to Local only cancels pending requests and clears remote in-memory artwork; requests already sent cannot be retracted.
 
 ## Optional Telegram source
 

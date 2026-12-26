@@ -59,7 +59,7 @@ jobs:
           CGO_ENABLED: '1'
         run: >-
           go test -mod=readonly -race -count=1 -timeout 8m
-          -run '^(TestSpectrum|TestABLoop|TestStateWriter|TestAppBackgroundPersistence|TestAppWriterTransactionalRollback|TestGapless|TestLibraryWatcher|TestLibraryIndex|TestApplyWatchResult|TestMetadataIndexCache|TestLibraryHealth|TestMultiRoot|TestMultipleLibraryRoots|TestRootIdentity|TestOfflineRoot|TestQueuePlaylist|TestTelegramCache|TestOnlineArt)' .
+          -run '^(TestSpectrum|TestABLoop|TestStateWriter|TestAppBackgroundPersistence|TestAppWriterTransactionalRollback|TestGapless|TestLibraryWatcher|TestLibraryIndex|TestApplyWatchResult|TestMetadataIndexCache|TestLibraryHealth|TestMultiRoot|TestMultipleLibraryRoots|TestRootIdentity|TestOfflineRoot|TestQueuePlaylist|TestTelegramCache|TestOnlineArt|TestMini|TestNumeric|TestCommand|TestSmart)' .
 
   build:
     name: Source build (${{ matrix.target }})

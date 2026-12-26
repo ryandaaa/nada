@@ -22,12 +22,17 @@ func (a *app) rememberLibrary(now time.Time) {
 	if a.Stats == nil {
 		a.Stats = map[string]listenStat{}
 	}
+	changed := false
 	for _, k := range a.paths {
 		v := a.Stats[k]
 		if v.FirstSeen.IsZero() {
 			v.FirstSeen = now
 			a.Stats[k] = v
+			changed = true
 		}
+	}
+	if changed {
+		a.statsEpoch++
 	}
 }
 func (a *app) recordStart(k string, now time.Time) {
@@ -39,8 +44,12 @@ func (a *app) recordStart(k string, now time.Time) {
 		v.FirstSeen = now
 	}
 	v.LastPlayed = now
-	v.Plays++
+	v.Plays = max(0, v.Plays)
+	if v.Plays < int(^uint(0)>>1) {
+		v.Plays++
+	}
 	a.Stats[k] = v
+	a.statsEpoch++
 }
 
 var smartNames = []string{"Recently added", "Most played", "Never played", "Recently played"}
