@@ -17,6 +17,7 @@ import (
 )
 
 type track struct {
+	Gain                 ReplayGain
 	Genre                string
 	Year                 int
 	Quality              [3]string
@@ -30,6 +31,11 @@ type playlist struct {
 }
 type settings struct {
 	Descriptions                map[string]string
+	MetadataOverrides           map[string]metadataOverride
+	DisableFolderWatch          bool
+	ReplayGainMode              string
+	Stats                       map[string]listenStat
+	QueueCleared                bool
 	Zoom                        float32
 	PanelWidth                  float32
 	LastList                    string
@@ -68,6 +74,7 @@ type app struct {
 	file                               *os.File
 	images                             map[string]ui.ImageSource
 	generation                         int
+	watcher                            *libraryWatcher
 	scanning                           bool
 }
 
@@ -86,10 +93,12 @@ func newApp(dir string) *app {
 	if a.Likes == nil {
 		a.Likes = map[string]bool{}
 	}
+	a.queueEmpty = a.QueueCleared
 	return a
 }
 func (a *app) save() {
 	a.cached = false
+	a.QueueCleared = a.queueEmpty
 	if a.dir == "" {
 		return
 	}
@@ -127,6 +136,7 @@ func readTrack(path string) (t track) {
 		t.Year = m.Year()
 		t.Genre = m.Genre()
 		t.Album = m.Album()
+		t.Gain = parseReplayGain(m.Raw())
 	}
 	if t.Artist == "" {
 		if left, right, ok := strings.Cut(t.Title, " - "); ok {
@@ -171,39 +181,57 @@ func (a *app) refresh() {
 }
 func (a *app) reload() {
 	a.generation++
-	g, root := a.generation, a.Root
 	a.scanning = true
 	a.msg = ""
-	go func() {
-		paths, songs, err := scan(root)
-		mygo.RunOnMain(func() {
-			if g != a.generation {
-				return
-			}
-			a.scanning = false
-			if err != nil {
-				a.msg = "Choose a music folder to get started."
-			} else {
-				a.paths = paths
-				a.songs = songs
-				a.mergeTG()
-				if _, ok := a.songs[a.Last]; !ok && !strings.HasPrefix(a.Last, "tg:") {
-					a.close()
-					a.Last = ""
-					a.tint = ui.Transparent
-					a.lyrics = nil
-					a.Position = 0
-					a.artwork = nil
-				}
-				if a.Last != "" && a.player == nil {
-					a.loadArt(a.Last)
-				}
-				a.Queue = slices.DeleteFunc(a.Queue, func(k string) bool { _, ok := a.songs[k]; return !ok && !strings.HasPrefix(k, "tg:") })
-				a.save()
-			}
-			a.refresh()
+	if a.watcher == nil {
+		a.watcher = newLibraryWatcher(libraryWatchInterval, func(result libraryWatchResult) {
+			mygo.RunOnMain(func() { a.applyWatchResult(result) })
 		})
-	}()
+	}
+	a.watcher.submit(libraryWatchRequest{root: a.Root, generation: a.generation, watch: !a.DisableFolderWatch})
+}
+func (a *app) applyWatchResult(result libraryWatchResult) {
+	if result.generation != a.generation || result.root != a.Root {
+		return
+	}
+	a.scanning = false
+	if result.err != nil {
+		a.msg = "Music folder unavailable. Existing library retained."
+		a.refresh()
+		return
+	}
+	a.msg = ""
+	a.paths = result.paths
+	a.songs = result.songs
+	a.applyMetadataOverrides()
+	a.mergeTG()
+	if _, ok := a.songs[a.Last]; !ok && !strings.HasPrefix(a.Last, "tg:") {
+		a.close()
+		a.Last = ""
+		a.tint = ui.Transparent
+		a.lyrics = nil
+		a.Position = 0
+		a.artwork = nil
+	}
+	if a.Last != "" && a.player == nil {
+		path := a.Last
+		if cached := a.tg.cache[a.Last]; cached != "" {
+			path = cached
+		}
+		a.loadArt(path)
+	}
+	if slices.Contains(result.updated, a.Last) && a.player != nil {
+		a.loadArt(a.Last)
+	}
+	if slices.Contains(result.updated, a.detailKey) {
+		a.detailArt = nil
+		if a.panel == "Track details" {
+			a.inspectTrack(a.detailKey)
+		}
+	}
+	a.Queue = slices.DeleteFunc(a.Queue, func(k string) bool { _, ok := a.songs[k]; return !ok && !strings.HasPrefix(k, "tg:") })
+	a.save()
+	a.refresh()
 }
 func (a *app) folder() {
 	paths, e := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Music folder", Directory: true})
@@ -238,6 +266,8 @@ func (a *app) filter() []string {
 		if !a.adding && len(p.Songs) > 0 {
 			src = p.Songs
 		}
+	} else if strings.HasPrefix(a.page, "smart:") {
+		src = a.smartTracks(a.page)
 	} else if a.page == "Queue" {
 		src = a.Queue
 	} else if a.page == "Home" && a.query != "" {
@@ -295,7 +325,6 @@ func uniqueFront(k string, keys []string) []string {
 func (a *app) close() {
 	if a.player != nil {
 		a.player.Close()
-		a.file.Close()
 		a.player = nil
 		a.file = nil
 	}
@@ -336,16 +365,19 @@ func (a *app) start(k string) {
 	a.msg = ""
 	a.Recent = uniqueFront(k, a.Recent)
 	a.Recent = a.Recent[:min(len(a.Recent), 80)]
-	p.SetVolume(a.Volume).SetLoop(a.Repeat)
+	p.SetVolume(effectiveVolume(a.Volume, a.ReplayGainMode, a.songs[k].Gain)).SetLoop(a.Repeat && !a.sleepAtEnd)
 	p.OnEnd(func() {
 		mygo.RunOnMain(func() {
-			if a.player == p && !a.queueEmpty && a.tg.want == "" {
-				a.step(1)
+			if a.player == p {
+				if !a.consumeSleepEnd() && !a.queueEmpty && a.tg.want == "" {
+					a.step(1)
+				}
 				a.refresh()
 			}
 		})
 	})
 	p.Play()
+	a.recordStart(k, time.Now())
 	a.save()
 }
 func (a *app) play(k string) {
@@ -390,6 +422,7 @@ func (a *app) toggle() {
 			a.start(a.Last)
 			if a.player != nil && pos < a.player.Duration() {
 				a.player.Seek(pos)
+				a.save()
 			}
 		} else {
 			a.step(1)

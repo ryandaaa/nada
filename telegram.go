@@ -183,10 +183,12 @@ func (a *app) mergeTG() {
 		if _, ok := a.songs[k]; !ok {
 			a.paths = append(a.paths, k)
 		}
-		a.songs[k] = v
+		a.setOriginalTrack(k, v)
 	}
+	a.rememberLibrary(time.Now())
 }
 func (a *app) disconnect() {
+	a.metadataDraft = metadataDraft{}
 	a.cached = false
 	if strings.HasPrefix(a.Last, "tg:") {
 		a.close()

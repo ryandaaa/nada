@@ -30,6 +30,7 @@ func (s screen) heading(title string) {
 		ui.Spacer(s.c)
 		if len(s.selected) > 0 {
 			s.action(fmt.Sprintf("Add %d to playlist", len(s.selected)), func() { s.openPicker("") })
+			s.action("Edit metadata", func() { s.openMetadata("") })
 		}
 	})
 }
@@ -70,9 +71,7 @@ func (s screen) rowActions(k string) {
 			return
 		}
 		s.button("Remove", "", false, func() {
-			p.Songs = slices.DeleteFunc(p.Songs, func(v string) bool { return k == v })
-			delete(s.selected, k)
-			s.save()
+			s.removeReference(p.Name, k, false)
 		})
 	}
 	s.button("Add", "", false, func() { s.openPicker(k) })
@@ -212,6 +211,9 @@ func (s screen) rename(p *playlist) {
 	if d, ok := s.Descriptions[p.Name]; ok {
 		delete(s.Descriptions, p.Name)
 		s.Descriptions[n] = d
+	}
+	if s.removed.list == p.Name && !s.removed.queue {
+		s.removed.list = n
 	}
 	p.Name = n
 	s.page = "list:" + n
@@ -353,6 +355,7 @@ func (s screen) playlistPage() {
 					ui.Column(c).Grow(1).Basis(0).Children(func() { s.findTracks(adding) })
 					if len(s.selected) > 0 {
 						s.action(fmt.Sprintf("Add %d", len(s.selected)), func() { s.openPicker("") })
+						s.action("Edit metadata", func() { s.openMetadata("") })
 					}
 				})
 				s.sortHeader()

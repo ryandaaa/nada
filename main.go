@@ -72,6 +72,7 @@ func main() {
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
+	a.watcher.close()
 	a.save()
 }
 

@@ -65,7 +65,13 @@ func (s screen) workspace() {
 			box.Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Children(func() {
 					s.text(s.leaving).Font("Onest Bold").FontSize(20).Grow(1)
-					s.button("Close", "", false, func() { s.show("") })
+					s.button("Close", "", false, func() {
+						if s.panel == "Edit metadata" {
+							s.finishMetadata()
+						} else {
+							s.show("")
+						}
+					})
 				})
 				switch s.leaving {
 				case "Queue":
@@ -74,6 +80,8 @@ func (s screen) workspace() {
 					s.lyricView()
 				case "Track details":
 					s.trackDetails(size - panelGap - 40)
+				case "Edit metadata":
+					s.metadataEditor()
 				default:
 					s.nowPlaying(size - panelGap - 40)
 				}
@@ -188,6 +196,9 @@ func (a *app) inspectTrack(k string) {
 				a.detailArt = scratch.albumArt(path)
 			}
 		}
+		if art, _ := a.metadataArt(k); art != nil {
+			a.detailArt = art
+		}
 		if a.detailArt == nil {
 			a.detailArt = a.sleeve(t, false)
 		}
@@ -229,6 +240,7 @@ func (s screen) trackDetails(width float32) {
 			s.text("Play").Font("Onest Bold").FontSize(18).TextColor(s.paper)
 		})
 		ui.Row(c).Gap(8).Wrap().Children(func() {
+			s.action("Edit metadata", func() { s.openMetadata(s.detailKey) })
 			s.action("Add to playlist", func() { s.openPicker(s.detailKey) })
 			s.action("Play next", func() { s.playNext(s.detailKey) })
 			s.action("Add to queue", func() { s.appendQueue(s.detailKey) })
@@ -300,7 +312,7 @@ func (s screen) queueView() {
 
 			title.Children(func() { s.text(t.Title).Font("Onest Bold"); s.text(t.Artist).TextColor(s.mut).FontSize(12) })
 			s.button("Play", "", false, func() { s.start(k) })
-			s.button("Remove", "", false, func() { s.Queue = slices.DeleteFunc(s.Queue, func(item string) bool { return item == k }); s.save() })
+			s.button("Remove", "", false, func() { s.removeReference("", k, true) })
 		})
 	}).Grow(1).Basis(0)
 }

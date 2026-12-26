@@ -12,7 +12,7 @@ func init() {
 		"Home": "M3 10l9-8 9 8v11h-6v-7H9v7H3Z", "Search": "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
 		"Folder": "M2 6h7l3 3h10v11H2Z", "Queue": "M3 5h16M3 10h11M3 15h8M17 10v9a2 2 0 1 1-2-2h2l4-2",
 		"Chevron": "M6 9l6 6 6-6", "Add": "M4 12h16M12 4v16", "Close": "M6 6l12 12M6 18L18 6", "Repeat": "M4 11V6h16l-3-3M20 13v5H4l3 3", "Shuffle": "M3 6h4l10 12h4l-3-3M3 18h4l10-12h4l-3 3",
-		"Pencil": "M4 20l4-1L20 7l-4-4L4 15zM13 6l4 4", "Sort up": "M6 15l6-6 6 6", "Sort down": "M6 9l6 6 6-6", "Playlist": "M4 6h16M4 12h12M4 18h9", "Expand": "M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6", "Remove": "M5 12h14",
+		"Sleep": "M12 22a10 10 0 1 0 0-20a10 10 0 1 0 0 20M12 6v6l4 2", "Pencil": "M4 20l4-1L20 7l-4-4L4 15zM13 6l4 4", "Sort up": "M6 15l6-6 6 6", "Sort down": "M6 9l6 6 6-6", "Playlist": "M4 6h16M4 12h12M4 18h9", "Expand": "M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6", "Remove": "M5 12h14",
 	} {
 		symbols[name] = svg(path)
 	}
@@ -33,11 +33,15 @@ func (a *app) view(c *ui.Context) {
 	}
 	a.prepare(c)
 	if !a.modal && c.Shortcut(0, ui.KeyEscape) {
-		if a.editing {
+		if a.panel == "Edit metadata" {
+			a.finishMetadata()
+		} else if a.editing {
 			a.editing = false
 			a.msg = ""
 		} else if a.pick != "" {
 			a.pick = ""
+		} else if a.sleepMenu {
+			a.sleepMenu = false
 		} else if a.sourceOpen {
 			a.sourceOpen = false
 		} else if a.immersive {
@@ -65,6 +69,7 @@ func (a *app) view(c *ui.Context) {
 		workspace.Children(func() { s.sidebar(); s.workspace() })
 		s.footer()
 	})
+	s.removalToast()
 	s.modalView()
 }
 
@@ -111,7 +116,7 @@ func (s screen) sidebar() {
 			if slim {
 				label = ""
 			}
-			s.button(v, label, s.page == v, func() { s.nav(v) })
+			s.button(v, label, s.page == v || v == "Home" && strings.HasPrefix(s.page, "smart:"), func() { s.nav(v) })
 		}
 		if !slim {
 			ui.Row(c).Padding(16, 0, 4, 10).AlignItems(ui.Center).Children(func() {
@@ -199,6 +204,10 @@ func (s screen) content() {
 				return
 			}
 			title := strings.TrimPrefix(s.page, "list:")
+			if strings.HasPrefix(s.page, "smart:") {
+				title = smartTitle(s.page)
+				s.smartLinks()
+			}
 			if s.page == "Home" {
 				title = "Recently played"
 				if len(s.Recent) == 0 {

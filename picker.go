@@ -40,6 +40,7 @@ func (s screen) openPicker(k string) {
 		}
 	}
 	for _, key := range pick.targets[:min(3, len(pick.targets))] {
+		origKey := key
 		img := s.artwork
 		if key != s.Last {
 			img = nil
@@ -50,6 +51,9 @@ func (s screen) openPicker(k string) {
 				scratch := app{}
 				img = scratch.albumArt(key)
 			}
+		}
+		if override, _ := s.metadataArt(origKey); override != nil {
+			img = override
 		}
 		pick.art = append(pick.art, img)
 	}
@@ -123,7 +127,7 @@ func (a *app) commitPicker() {
 }
 func (s screen) modalView() {
 	c := s.c
-	if s.notice != "" && time.Now().Before(s.until) {
+	if s.notice != "" && time.Now().Before(s.until) && (s.removed.key == "" || time.Now().After(s.removed.until)) {
 		remain := float32(time.Until(s.until).Seconds() / 2.2)
 		ui.Row(c).Absolute().Left(36).Bottom(112).Height(48).Radius(14).Padding(0, 18).Clip().Background(s.ink).AlignItems(ui.Center).Children(func() {
 			s.text(s.notice).TextColor(s.paper)

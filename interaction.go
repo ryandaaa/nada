@@ -10,6 +10,9 @@ import (
 
 type uiState struct {
 	drawerState
+	metadataEditorState
+	sleepState
+	removed removalUndo
 	editState
 	browserState
 	panel, leaving, pop    string
@@ -38,6 +41,7 @@ func init() {
 func (a *app) resetPage() {
 	a.resetEdit()
 	a.sourceOpen = false
+	a.sleepMenu = false
 	a.pick = ""
 	a.cached = false
 	a.selected = nil
@@ -45,6 +49,10 @@ func (a *app) resetPage() {
 }
 func (a *app) prepare(c *ui.Context) {
 	a.mods = c.Modifiers()
+	a.checkSleep(time.Now())
+	if !a.sleepUntil.IsZero() {
+		c.After(min(time.Second, max(time.Millisecond, time.Until(a.sleepUntil))))
+	}
 	z := a.Zoom
 	if z < .75 || z > 2 {
 		z = 1
@@ -118,6 +126,35 @@ func (s screen) preferences() {
 			}
 		})
 		s.text(fmt.Sprintf("Effective scale %.0f%% (limited by window size)", 100*c.Zoom())).TextColor(s.mut)
+		s.text("Playback").Font("Onest Bold")
+		s.text("ReplayGain").Font("Onest Bold").FontSize(13)
+		ui.Row(c).Wrap().Gap(8).Children(func() {
+			for _, mode := range []string{"Off", "Track", "Album"} {
+				s.option(mode, s.ReplayGainMode == mode || mode == "Off" && s.ReplayGainMode == "", func() {
+					s.ReplayGainMode = mode
+					if s.player != nil {
+						s.player.SetVolume(effectiveVolume(s.Volume, mode, s.songs[s.Last].Gain))
+					}
+					s.save()
+				})
+			}
+		})
+		s.text("Normalize using existing gain tags. No changes to your audio files.").FontSize(12).TextColor(s.mut)
+		if s.ReplayGainMode != "" && s.ReplayGainMode != "Off" && s.Last != "" {
+			s.text("Current track: " + s.songs[s.Last].Gain.status(s.ReplayGainMode)).FontSize(12).TextColor(s.mut)
+		}
+		s.text("Library").Font("Onest Bold")
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			s.text("Automatically watch music folder").Grow(1)
+			s.option(map[bool]string{true: "Off", false: "On"}[s.DisableFolderWatch], !s.DisableFolderWatch, func() {
+				s.DisableFolderWatch = !s.DisableFolderWatch
+				s.save()
+				if s.win != nil {
+					s.reload()
+				}
+			})
+		})
+		s.text("New or changed audio is indexed automatically; original files are never rewritten.").FontSize(12).TextColor(s.mut)
 		s.text("Fullscreen backgrounds").Font("Onest Bold")
 		s.text("Fullscreen shares title and artist with iTunes. Picsum receives only a number.").FontSize(12).TextColor(s.mut)
 		ui.Row(c).Gap(8).Children(func() {

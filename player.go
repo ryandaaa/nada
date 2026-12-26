@@ -14,6 +14,9 @@ func (a *app) loadArt(path string) {
 	a.lyrics = lyrics(path)
 	a.tint = ui.Transparent
 	a.artwork = a.albumArt(path)
+	if art, tint := a.metadataArt(a.Last); art != nil {
+		a.artwork, a.tint = art, tint
+	}
 }
 func (a *app) albumArt(path string) (src ui.ImageSource) {
 	defer func() { recover() }()
@@ -115,7 +118,7 @@ func (s screen) footer() {
 				s.button("Repeat", "", s.Repeat, func() {
 					s.Repeat = !s.Repeat
 					if s.player != nil {
-						s.player.SetLoop(s.Repeat)
+						s.player.SetLoop(s.Repeat && !s.sleepAtEnd)
 					}
 					s.save()
 				})
@@ -123,13 +126,23 @@ func (s screen) footer() {
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 				s.text(clock(pos)).FontSize(12).TextColor(s.mut)
 				v := pos.Seconds()
-				if s.slider("Seek", &v, max(1, d.Seconds())).Grow(1).Changed() && s.player != nil {
-					s.player.Seek(time.Duration(v * 1e9))
+				seek := s.slider("Seek", &v, max(1, d.Seconds())).Grow(1)
+				if seek.Changed() && d > 0 {
+					if s.player != nil {
+						s.player.Seek(time.Duration(v * 1e9))
+					} else {
+						s.Position = time.Duration(v * 1e9)
+					}
+					s.save()
 				}
+				s.seekPreview(seek, d)
 				s.text(clock(d)).FontSize(12).TextColor(s.mut)
 			})
 		})
 		ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Center).Justify(ui.End).Gap(10).Children(func() {
+			if w > 1050 || s.sleepAtEnd || !s.sleepUntil.IsZero() {
+				s.sleepControl()
+			}
 			if w > 1000 {
 				s.button("Lyrics", "", s.panel == "Lyrics", func() { s.switchPanel("Lyrics") })
 			}
@@ -139,8 +152,11 @@ func (s screen) footer() {
 			if w > 670 {
 				s.button("Queue", "", s.panel == "Queue", func() { s.switchPanel("Queue") })
 			}
-			if s.slider("Volume", &s.Volume, 1).Width(min(110, w*.1)).Changed() && s.player != nil {
-				s.player.SetVolume(s.Volume)
+			if s.slider("Volume", &s.Volume, 1).Width(min(110, w*.1)).Changed() {
+				if s.player != nil {
+					s.player.SetVolume(effectiveVolume(s.Volume, s.ReplayGainMode, s.songs[s.Last].Gain))
+				}
+				s.save()
 			}
 		})
 	})
@@ -172,4 +188,19 @@ func tintImage(img image.Image) ui.Color {
 		return ui.Transparent
 	}
 	return ui.RGB(uint8(r/count*255), uint8(g/count*255), uint8(b/count*255))
+}
+
+func (s screen) seekPreview(seek ui.Element, d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	x, _, over := seek.PointerPosition()
+	r := seek.Bounds()
+	if !over || r.W < 1 {
+		return
+	}
+	ratio := min(1, max(0, x/r.W))
+	ui.Overlay(s.c, func() {
+		ui.Row(s.c).Absolute().Left(min(max(4, r.X+x-28), func() float32 { w, _ := s.c.Size(); return w - 62 }())).Top(max(0, r.Y-32)).Size(56, 26).Radius(8).Center().Background(s.ink).Label("Seek preview").Children(func() { s.text(clock(time.Duration(float64(d) * float64(ratio)))).TextColor(s.paper).FontSize(12) })
+	})
 }

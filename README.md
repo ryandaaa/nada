@@ -6,7 +6,7 @@ Native desktop player built with Go and MyGo. Onest is embedded. The sidebar wor
 
 ## Debian 13 amd64
 
-For a downloaded package, run `sudo apt install ./nada_0.3.7_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. Use Refresh after adding files.
+For a downloaded package, run `sudo apt install ./nada_0.3.8_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. Use Refresh after adding files.
 
 If building from a checkout, install Go 1.27.3 or later and run
 
@@ -20,6 +20,12 @@ go build -o nada .
 Run `sh packaging/debian.sh` on Debian to build the package in dist. The Linux desktop backend uses GTK 3. Playback uses PulseAudio or ALSA. No web engine is used for the UI.
 
 ## Listening
+
+- The music folder is checked every five seconds by a single incremental scanner; unchanged files are not decoded again. Manual Refresh re-reads metadata. Disable automatic watching in Settings. An inaccessible folder retains the last valid index.
+- Home has local smart playlists: Recently added (first indexed), Most played (playback starts since this version), Never played and Recently played. No listening analytics leave Nada.
+- Edit title, artist, album, genre, year and artwork in the Track details panel. Multi-select to apply shared fields. Overrides are saved only in the local Nada config; original audio and images are untouched. Reset restores original tags.
+- Playback settings support ReplayGain Track or Album (tag-based, with peak cap; no automatic analysis). Missing tags remain unchanged. Sleep timer has minute presets or end-of-track; hover over the seek bar for a timestamp. Undo is available after removing a track from a playlist or queue. Saved queue clearing, seek position and volume survive restart.
+
  
 - Settings controls theme, interface scaling, and canvas color. Choose Artwork for an automatic cover-derived canvas or a static Mist, Sage, Lavender, Rose, Peach, or Sky preset. The main and playback surfaces stay neutral. Small windows cap zoom to keep controls accessible. Native title bar colors depend on desktop support.
 - Selecting a track opens a separate Track details panel without interrupting playback. Now Playing scroll indicators are hidden, while wheel/trackpad and keyboard scrolling remain available. Library sources use a split dropdown with a keyboard-accessible list. Queue shares the right panel. Press Escape to exit fullscreen.

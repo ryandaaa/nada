@@ -17,13 +17,14 @@ func grid(w float32) (int, float32) {
 }
 func (s screen) home() {
 	c := s.c
+	s.smartLinks()
 	s.head("Your playlists")
 	n, width := grid(s.contentW - 64)
 	_, h := c.Size()
 	width = min(width, h*.54)
 	height := width / 2.4
 	ui.Row(c).Gap(16).Height(height + 32).Children(func() {
-		for i := range n {
+		for i := range min(n, len(s.Lists)+1) {
 			real := i < len(s.Lists)
 			create := i == len(s.Lists)
 			var pl playlist
