@@ -40,6 +40,8 @@ jobs:
         run: |
           go mod download
           go mod verify
+      - name: Check known Go vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - name: Test synthetic fixtures
         run: |
           fixtures=$(mktemp -d "$RUNNER_TEMP/nada-audio.XXXXXX")
@@ -59,7 +61,7 @@ jobs:
           CGO_ENABLED: '1'
         run: >-
           go test -mod=readonly -race -count=1 -timeout 8m
-          -run '^(TestSpectrum|TestABLoop|TestStateWriter|TestAppBackgroundPersistence|TestAppWriterTransactionalRollback|TestGapless|TestLibraryWatcher|TestLibraryIndex|TestApplyWatchResult|TestMetadataIndexCache|TestLibraryHealth|TestMultiRoot|TestMultipleLibraryRoots|TestRootIdentity|TestOfflineRoot|TestQueuePlaylist|TestTelegramCache|TestOnlineArt|TestMini|TestNumeric|TestCommand|TestSmart|TestTelegramExport|TestLibraryDiagnostics|TestCue|TestDuplicatePlaylist|TestViewSort|TestBounded|TestPlaylistCover|TestMP4Timing|TestPlaylistOverview|TestOverviewCover|TestCanvasTextContrast)' .
+          -run '^(TestSpectrum|TestABLoop|TestStateWriter|TestAppBackgroundPersistence|TestAppWriterTransactionalRollback|TestGapless|TestLibraryWatcher|TestLibraryIndex|TestApplyWatchResult|TestMetadataIndexCache|TestLibraryHealth|TestMultiRoot|TestMultipleLibraryRoots|TestRootIdentity|TestOfflineRoot|TestQueuePlaylist|TestTelegramCache|TestOnlineArt|TestMini|TestNumeric|TestCommand|TestSmart|TestTelegramExport|TestLibraryDiagnostics|TestCue|TestDuplicatePlaylist|TestViewSort|TestBounded|TestPlaylistCover|TestMP4Timing|TestPlaylistOverview|TestOverviewCover|TestCanvasTextContrast|TestLucide|TestPlaybackRootTicket)' .
 
   build:
     name: Source build (${{ matrix.target }})

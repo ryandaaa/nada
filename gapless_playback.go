@@ -57,7 +57,11 @@ func (a *app) openGaplessPlayback(key string, intent *playbackIntent) *gaplessPl
 		if strings.HasPrefix(candidate, "tg:") || !a.queueTrackAvailable(candidate) {
 			break
 		}
-		in, err := openGaplessInput(candidate)
+		ticket, err := a.libraryPlaybackTicket(candidate)
+		if err != nil {
+			break
+		}
+		in, err := openRootCheckedGaplessInput(ticket, candidate)
 		if err != nil {
 			break
 		}
@@ -213,10 +217,15 @@ func (a *app) detachGapless() {
 	a.playerSource = nil
 	a.currentSpectrum = nil
 	a.Position = pos
+	ticket, ticketErr := a.libraryPlaybackTicket(key)
+	if ticketErr != nil {
+		a.msg = ticketErr.Error()
+		return
+	}
 	var source os.FileInfo
-	p, tap, err := openEQPlayerWithSpectrum(key, a.equalizerControl(), a.spectrumControl(), &source)
+	p, tap, err := openRootCheckedPlayer(ticket, key, a.equalizerControl(), a.spectrumControl(), &source)
 	if err != nil {
-		a.msg = "Could not resume the current track after changing playback."
+		a.msg = "Could not resume the current track: " + err.Error()
 		return
 	}
 	if oldSource == nil || !sameWaveFile(oldSource, source) {

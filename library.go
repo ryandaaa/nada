@@ -555,6 +555,12 @@ func (a *app) start(k string) bool {
 	if _, ok := a.songs[k]; !ok {
 		return false
 	}
+	ticket, ticketErr := a.libraryPlaybackTicket(k)
+	if ticketErr != nil {
+		a.pendingPlayback = nil
+		a.msg = ticketErr.Error()
+		return false
+	}
 	intent := a.pendingPlayback
 	if intent != nil && intent.key != k {
 		intent = nil
@@ -586,8 +592,13 @@ func (a *app) start(k string) bool {
 	if run != nil {
 		p, tap = run.player, run.tap
 		source = run.decoder.SegmentFileInfo(0)
+		// All preopened segments were checked around their decoder opens.
+		// Check the first again before taking ownership of the new player.
+		if e = ticket.verify(); e != nil {
+			p.Close()
+		}
 	} else {
-		p, tap, e = openEQPlayerWithSpectrum(path, a.equalizerControl(), a.spectrumControl(), &source)
+		p, tap, e = openRootCheckedPlayer(ticket, path, a.equalizerControl(), a.spectrumControl(), &source)
 	}
 	if e != nil {
 		a.pendingPlayback = nil

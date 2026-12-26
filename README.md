@@ -14,7 +14,7 @@
 
 Built in Go with MyGo. Its interface is native, not a bundled web engine. Local playback needs no online account. New profiles use local artwork only.
 
-**Current source milestone: 0.3.26.** The screenshots use fictitious metadata and bundled photographs. Source checks do not publish installer packages or releases. Hosted GTK/X11 smoke verified native launch, mini resize (1218×785 → 420×220), restoring the original window and normal close. GNOME Wayland behavior still needs a physical test.
+**Current source milestone: 0.3.29.** The screenshots use fictitious metadata and bundled photographs. Source checks do not publish installer packages or releases. Hosted GTK/X11 smoke verified native launch, mini resize (1218×785 → 420×220), restoring the original window and normal close. GNOME Wayland behavior still needs a physical test.
 
 ## Get started
 
@@ -80,7 +80,7 @@ Playback capabilities depend on formats and active settings. Actual physical DAC
 
 Onest is embedded. Choose System, Light or Dark, an artwork-derived canvas or calm static pastel presets, and interface scale from 75–200% (limited by window size). Native title bar behavior depends on the desktop. Light secondary text is slightly deeper, with the sidebar heading adjusted against actual pastel contrast.
 
-Click a track to inspect it without interrupting playback, or use its row's play control to begin. Playlist covers and title scroll away; search and sortable headers stay at the top. Per-view sorting is recalled during the session, so a library sort does not change a playlist’s original order. Duplicate a static or smart playlist from its existing options menu without copying media or changing the queue. The Playlists heading opens a responsive virtualized overview, with name/description search and native hover-to-play. Home stays compact; its All playlists link appears only when more lists are hidden. Use the pencil to rename a playlist, and the cover picker to set and reposition an image. Cover bitmap sources are downscaled proportionally and cached with a 48 MiB pixel-budget / 24-row LRU cap. The overview uses a separate bounded 512px thumbnail-source cache (24 MiB / 48 rows, one visible-row worker), for a combined retained source-pixel bound of 72 MiB, not total process-memory/GPU textures. Local covers, lyrics, metadata artwork and state reads are limited to validated regular files; final symlinks and unsafe/nonregular file types are rejected. Queue and track details share the right-side panel. Desktop Open With and local file-drop import are available; physical desktop dialogs and drag/drop still need verification.
+Click a track to inspect it without interrupting playback, or use its row's play control to begin. Playlist covers and title scroll away; search and sortable headers stay at the top. Per-view sorting is recalled during the session, so a library sort does not change a playlist’s original order. Duplicate a static or smart playlist from its existing options menu without copying media or changing the queue. The Playlists heading opens a responsive virtualized overview, with name/description search and native hover-to-play. Home stays compact; its All playlists link appears only when more lists are hidden. Use the pencil to rename a playlist, and the cover picker to set and reposition an image. Cover bitmap sources are downscaled proportionally and cached with a 48 MiB pixel-budget / 24-row LRU cap. The overview uses a separate bounded 512px thumbnail-source cache (24 MiB / 48 rows, one visible-row worker), for a combined retained source-pixel bound of 72 MiB, not total process-memory/GPU textures. For library-owned audio, Nada rechecks trusted physical root identity before and after decoder opening, including gapless inputs and crossfade adoption, rather than waiting for the next folder poll. This mitigates stale mount paths, not an adversarial swap away and back between checks. Local covers, lyrics, metadata artwork and state reads are limited to validated regular files; final symlinks and unsafe/nonregular file types are rejected. Queue and track details share the right-side panel. Desktop Open With and local file-drop import are available; physical desktop dialogs and drag/drop still need verification.
 
 | Shortcut | Action |
 | --- | --- |
@@ -121,14 +121,16 @@ Open Library → Manage Telegram → Connect Telegram, authenticate, and explici
 
 ## Verification
 
-`go test -race ./...` runs the Go checks. Optional environment variables enable additional tests.
+`go test -race ./...` runs the Go checks. Source CI also runs the pinned official Go vulnerability scanner (`go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...`); it checks published Go vulnerability data, not arbitrary security flaws. Optional environment variables enable additional tests.
 
 - NADA_RENDER points to an existing directory for native headless renders. The screenshot fixture uses fictitious metadata and a one-second silent WAV. FIXTURES may point to the three sample photos named with prefixes 15196, 15005 and 14419. No music is included.
 - NADA_TEST_AUDIO points to a directory containing exactly four silent test files (MP3, FLAC, Ogg Vorbis and WAV); additional codec tests generate their own temporary silent fixtures with FFmpeg when available. Use a virtual audio output for tests.
 - NADA_TDJSON enables the TDLib startup test without credentials.
 - NADA_TEST_DBUS=1 enables the MPRIS test inside an isolated session bus. For example, run `dbus-run-session -- env NADA_TEST_DBUS=1 go test -run TestMPRIS .`.
 
-[Milestone gallery](docs/screens) contains historical renders. 06-Light and 06-Dark show the current wordmark. Cover photos in the demo are from Unsplash [night](https://images.unsplash.com/photo-1519608487953-e999c86e7455), [road](https://images.unsplash.com/photo-1500530855697-b586d89ba3ee) and [forest](https://images.unsplash.com/photo-1441974231531-c6227db76b6e). Font and dependency notices are in fonts/OFL.txt and licenses/.
+<p align="center"><img src="docs/screens/Playlist-Overview-Light.jpg" alt="Native playlist overview" width="100%"></p>
+
+[Milestone gallery](docs/screens) contains historical renders. 06-Light and 06-Dark show the current wordmark. Cover photos in the demo are from Unsplash [night](https://images.unsplash.com/photo-1519608487953-e999c86e7455), [road](https://images.unsplash.com/photo-1500530855697-b586d89ba3ee) and [forest](https://images.unsplash.com/photo-1441974231531-c6227db76b6e). Interface icons: [Lucide](https://lucide.dev/) (ISC, Feather-derived icons MIT), bundled locally with notices in licenses/lucide.txt. The Nada wordmark and monogram are unchanged. Font and dependency notices are in fonts/OFL.txt and licenses/.
 
 ## Offline artwork
 

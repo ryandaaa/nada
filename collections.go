@@ -43,12 +43,6 @@ type collectionsState struct {
 	collectionsSearchStats                        uint64
 }
 
-func init() {
-	symbols["Artists"] = svg("M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8ZM4 21v-2c0-4 4-6 8-6s8 2 8 6v2")
-	symbols["Albums"] = svg("M12 22a10 10 0 1 0 0-20a10 10 0 0 0 0 20ZM12 15a3 3 0 1 0 0-6a3 3 0 0 0 0 6Z")
-	symbols["Collections back"] = svg("M15 18l-6-6 6-6")
-}
-
 func collectionText(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 func artistForAlbum(t track) string {
 	if v := strings.TrimSpace(t.AlbumArtist); v != "" {

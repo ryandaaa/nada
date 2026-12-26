@@ -13,11 +13,12 @@ import (
 const maxLibraryRoots = 8
 
 type libraryRootStatus struct {
-	Root                string
-	Available           bool
-	IdentityChanged     bool
-	Tracks, Unsupported int
-	Error               string
+	Root                              string
+	TrustedResolved, TrustedSignature string // immutable physical snapshot from the last validated scan
+	Available                         bool
+	IdentityChanged                   bool
+	Tracks, Unsupported               int
+	Error                             string
 }
 
 func cleanLibraryRoot(path string) string {

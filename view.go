@@ -7,17 +7,6 @@ import (
 	"time"
 )
 
-func init() {
-	for name, path := range map[string]string{
-		"Home": "M3 10l9-8 9 8v11h-6v-7H9v7H3Z", "Search": "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
-		"Folder": "M2 6h7l3 3h10v11H2Z", "Queue": "M3 5h16M3 10h11M3 15h8M17 10v9a2 2 0 1 1-2-2h2l4-2",
-		"Chevron": "M6 9l6 6 6-6", "Add": "M4 12h16M12 4v16", "Close": "M6 6l12 12M6 18L18 6", "Repeat one": "M4 11V6h16l-3-3M20 13v5H4l3 3M11 10l1-1v6", "Repeat": "M4 11V6h16l-3-3M20 13v5H4l3 3", "Shuffle": "M3 6h4l10 12h4l-3-3M3 18h4l10-12h4l-3 3",
-		"Import": "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5", "History": "M3 12a9 9 0 1 1 3 7M3 5v7h7M12 7v5l3 2", "Volume": "M3 9h4l5-5v16l-5-5H3ZM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12", "Command": "M4 5h16v14H4ZM7 9l3 3-3 3m6 0h4", "Sleep": "M12 22a10 10 0 1 0 0-20a10 10 0 1 0 0 20M12 6v6l4 2", "Pencil": "M4 20l4-1L20 7l-4-4L4 15zM13 6l4 4", "Sort up": "M6 15l6-6 6 6", "Sort down": "M6 9l6 6 6-6", "Playlist": "M4 6h16M4 12h12M4 18h9", "Expand": "M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6", "Remove": "M5 12h14",
-	} {
-		symbols[name] = svg(path)
-	}
-}
-
 const panelGap = 6
 
 type screen struct {

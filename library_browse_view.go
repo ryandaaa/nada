@@ -99,5 +99,3 @@ func (s screen) extraCollectionList() bool {
 	}).Grow(1).Basis(0)
 	return true
 }
-
-func init() { symbols["Forward"] = svg("M9 6l6 6-6 6") }

@@ -41,13 +41,6 @@ type uiState struct {
 	mods                   ui.Modifiers
 }
 
-func init() {
-	symbols["Settings"] = svg("M3 6h6m4 0h8M3 17h10m4 0h4M9 3v6h4V3ZM13 14v6h4v-6Z")
-	symbols["Lyrics"] = svg("M4 5h16M4 10h12M4 15h16M4 20h8")
-	symbols["More"] = svg("M4 12h1m6 0h1m6 0h1")
-	symbols["Check"] = svg("M4 12l5 5 11-11")
-	symbols["Filled"] = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M12 22L3 13C-3 5 6-1 12 6C18-1 27 5 21 13Z"/></svg>`))
-}
 func (a *app) resetPage() {
 	by, reverse := a.sortBy, a.reverse
 	a.resetEdit()

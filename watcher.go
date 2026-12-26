@@ -434,7 +434,7 @@ func (w *libraryWatcher) scanRoots(ctx context.Context, request libraryWatchRequ
 				} else {
 					next[root] = scanned
 					identities[root] = current
-					statuses = append(statuses, libraryRootStatus{Root: root, Available: true, Tracks: len(r.paths), Unsupported: r.unsupported})
+					statuses = append(statuses, libraryRootStatus{Root: root, Available: true, Tracks: len(r.paths), Unsupported: r.unsupported, TrustedResolved: fresh.resolved, TrustedSignature: fresh.signature})
 					changed[root] = r.changed() || !known || accept
 					continue
 				}
@@ -453,7 +453,7 @@ func (w *libraryWatcher) scanRoots(ctx context.Context, request libraryWatchRequ
 			previous = libraryIndex{}
 		}
 		next[root] = previous
-		status := libraryRootStatus{Root: root, IdentityChanged: identityChanged, Error: rootErr.Error()}
+		status := libraryRootStatus{Root: root, IdentityChanged: identityChanged, Error: rootErr.Error(), TrustedResolved: trusted.resolved, TrustedSignature: trusted.signature}
 		for key, row := range previous {
 			if publishableTrack(key, row.track) {
 				status.Tracks++

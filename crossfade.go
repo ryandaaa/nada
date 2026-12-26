@@ -37,6 +37,7 @@ type crossfadeState struct {
 	fadeIncoming   *audio.Player
 	fadeSpectrum   *spectrumTap
 	fadeSource     os.FileInfo
+	fadeRootTicket libraryPlaybackRootTicket
 	fadeKey        string
 	fadePath       string
 	fadeQueue      []string
@@ -121,6 +122,7 @@ func (a *app) cancelCrossfade() {
 	a.fadeIncoming = nil
 	a.fadeSpectrum = nil
 	a.fadeSource = nil
+	a.fadeRootTicket = libraryPlaybackRootTicket{}
 	a.fadeKey = ""
 	a.fadePath = ""
 	a.fadeQueue = nil
@@ -197,19 +199,26 @@ func (a *app) beginFadeOpen(p *audio.Player, key, path string) {
 		return
 	}
 	a.cancelCrossfade()
-	a.fadeWorkerBusy = true
 	a.fadeOutgoing = p
 	a.fadeGeneration++
 	gen := a.fadeGeneration
 	a.fadeKey, a.fadePath = key, path
 	a.fadeQueue = slices.Clone(a.Queue)
 	a.fadeDuration = a.crossfadeSettings.duration()
+	ticket, err := a.libraryPlaybackTicket(key)
+	if err != nil {
+		a.fadeFailed = true
+		return
+	}
+	a.fadeRootTicket = ticket
 	a.fadeOpening = true
+	a.fadeWorkerBusy = true
 	control := a.equalizerControl()
 	spec := a.spectrumControl()
 	go func() {
 		var source os.FileInfo
-		next, tap, _ := openEQPlayerWithSpectrum(path, control, spec, &source)
+		// ticket is immutable; this worker never reads a mutable app status.
+		next, tap, _ := openRootCheckedPlayer(ticket, path, control, spec, &source)
 		delivered := false
 		mygo.RunOnMain(func() {
 			delivered = true
@@ -254,7 +263,7 @@ func (a *app) acceptFadeOpenSource(gen uint64, p, next *audio.Player, ready time
 		return
 	}
 	a.fadeOpening = false
-	if next == nil || next.Duration() <= a.fadeDuration+fadeMargin {
+	if next == nil || next.Duration() <= a.fadeDuration+fadeMargin || !a.fadeRootStillValid() {
 		if next != nil {
 			next.Close()
 		}
@@ -298,6 +307,13 @@ func (a *app) setFadeGains(progress float64) {
 }
 
 func (a *app) beginFadePlayback(pos time.Duration, now time.Time) {
+	// The incoming decoder may have been open for more than a second.
+	// Recheck once at the audible handoff, not on every fade tick.
+	if !a.fadeRootStillValid() {
+		a.cancelCrossfade()
+		a.fadeSuppressed = a.player
+		return
+	}
 	a.fadeStartedAt = pos
 	a.fadeLastPos = pos
 	a.fadeLastTick = now
@@ -396,7 +412,7 @@ func (a *app) crossfadeEnded(p *audio.Player) bool {
 		return false
 	}
 	if !a.fadeActive || a.fadeIncoming == nil || !a.fadeIncoming.Playing() ||
-		!a.fadeMatches() {
+		!a.fadeMatches() || !a.fadeRootStillValid() {
 		a.cancelCrossfade()
 		return false
 	}

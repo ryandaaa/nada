@@ -51,12 +51,6 @@ type miniPlayerState struct {
 	miniRestoreStarted, miniRestoreObserved time.Time
 }
 
-func init() {
-	symbols["Mini player"] = svg("M3 5h18v14H3zM13 12h6v5h-6z")
-	symbols["Restore player"] = svg("M4 20V4h16v16zM8 16l8-8M10 8h6v6")
-	symbols["Mini pin"] = svg("M16 3l5 5-4 1-4 4v4l-2 2-6-6 2-2h4l4-4zM5 19l4-4")
-}
-
 func validMiniNormal(r mygo.Rectangle) bool {
 	return r.Width >= normalWindowMinW/2 && r.Height >= normalWindowMinH/2
 }
