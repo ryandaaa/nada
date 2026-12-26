@@ -136,7 +136,11 @@ func (s screen) sidebar() {
 		if slim {
 			s.button("Add", "", false, func() { s.nav("New playlist") })
 		}
-		s.button("Settings", "", s.page == "Settings", func() { s.nav("Settings") })
+		settingsLabel := "Settings"
+		if slim {
+			settingsLabel = ""
+		}
+		s.button("Settings", settingsLabel, s.page == "Settings", func() { s.nav("Settings") })
 	})
 }
 func (s screen) content() {

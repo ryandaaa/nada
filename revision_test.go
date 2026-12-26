@@ -189,3 +189,22 @@ func TestSingleCard(t *testing.T) {
 		t.Fatal("no hover", tt.Texts())
 	}
 }
+
+func TestNowPlayingInsets(t *testing.T) {
+	for _, w := range []float32{296, 342, 500} {
+		a := fixture(2)
+		a.PanelWidth = w
+		a.show("Now playing")
+		tt := ui.NewTester(a.view, 1520, 960)
+		cover, ok := tt.Find("Fullscreen artwork")
+		body, found := tt.Find("Track details")
+		if !ok || !found || cover.X-body.X != 20 || body.W-cover.W != 40 || body.Y-cover.Y-cover.H != 20 || body.Y+body.H < 860 {
+			t.Fatalf("cover %v details %v", cover, body)
+		}
+	}
+	for hz, want := range map[int]string{48000: "48 kHz", 44100: "44.1 kHz"} {
+		if quality("MP3", 192, hz) != [3]string{"MP3", "192 kbps", want} {
+			t.Fatal(hz)
+		}
+	}
+}

@@ -88,11 +88,12 @@ func TestScreens(t *testing.T) {
 	art := a.artwork
 	a.artwork = nil
 	a.Slim = true
-	a.songs[a.Last] = track{Title: "Lovestruck (Ravekri Remix)", Artist: "Kihara!", Year: 2021, Length: 202 * time.Second, Quality: "MP3  ·  320 kbps  ·  44100 Hz"}
-	render("13-Light", "Home", false)
+	a.songs[a.Last] = track{Title: "Lovestruck (Ravekri Remix)", Artist: "Kihara!", Year: 2021, Length: 202 * time.Second, Quality: quality("MP3", 192, 48000)}
+	render("14-Light", "Home", false)
 	a.Dark = true
-	snapshot(t, ui.NewTester(a.view, 1520, 960), filepath.Join(dir, "13-Dark.png"))
+	snapshot(t, ui.NewTester(a.view, 1520, 960), filepath.Join(dir, "14-Dark.png"))
 	a.Slim = false
+	snapshot(t, ui.NewTester(a.view, 1520, 960), filepath.Join(dir, "14-Expanded.png"))
 	a.songs[a.Last] = old
 	a.artwork = art
 	a.show("Queue")

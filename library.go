@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -18,7 +19,7 @@ import (
 type track struct {
 	Genre                string
 	Year                 int
-	Quality              string
+	Quality              [3]string
 	Title, Artist, Album string
 	Length               time.Duration
 }
@@ -136,7 +137,7 @@ func readTrack(path string) (t track) {
 	if decoder, _, e := audio.NewDecoder(f); e == nil && decoder.SampleRate() > 0 && decoder.Len() > 0 {
 		t.Length = time.Duration(float64(decoder.Len()) / float64(decoder.SampleRate()) * 1e9)
 		if info, err := f.Stat(); err == nil && t.Length > 0 {
-			t.Quality = fmt.Sprintf("%s  ·  %d kbps  ·  %d Hz", strings.ToUpper(strings.TrimPrefix(filepath.Ext(path), ".")), int(float64(info.Size())*.008/t.Length.Seconds()), decoder.SampleRate())
+			t.Quality = quality(strings.ToUpper(strings.TrimPrefix(filepath.Ext(path), ".")), int(float64(info.Size())*.008/t.Length.Seconds()), decoder.SampleRate())
 		}
 	}
 	return
@@ -398,4 +399,8 @@ func (a *app) toggle() {
 	} else {
 		a.player.Play()
 	}
+}
+
+func quality(codec string, kbps, hz int) [3]string {
+	return [3]string{codec, strconv.Itoa(kbps) + " kbps", strconv.FormatFloat(float64(hz)/1000, 'f', -1, 64) + " kHz"}
 }
