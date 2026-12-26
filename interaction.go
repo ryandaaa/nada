@@ -185,6 +185,9 @@ func (s screen) playbackSettingsPage() {
 		for _, mode := range []string{"Off", "Track", "Album"} {
 			s.option(mode, s.ReplayGainMode == mode || mode == "Off" && s.ReplayGainMode == "", func() {
 				s.cancelCrossfade()
+				if mode != "Off" {
+					s.detachGapless()
+				}
 				s.ReplayGainMode = mode
 				if s.player != nil {
 					s.player.SetVolume(s.playVolume(s.Last))
@@ -198,6 +201,7 @@ func (s screen) playbackSettingsPage() {
 		s.text("Current track: " + s.songs[s.Last].Gain.status(s.ReplayGainMode)).FontSize(12).TextColor(s.mut)
 	}
 	s.playbackPreferences()
+	s.gaplessPreferences()
 	s.crossfadePreferences()
 	s.equalizerPreferences()
 }

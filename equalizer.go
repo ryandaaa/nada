@@ -80,6 +80,9 @@ func (a *app) publishEqualizer() {
 	a.equalizerControl().set(a.equalizerSettings)
 }
 func (a *app) setEqualizer(enabled bool, gains [5]float64) {
+	if enabled {
+		a.detachGapless()
+	}
 	a.cancelCrossfade()
 	a.EqualizerEnabled = enabled
 	for i, v := range gains {

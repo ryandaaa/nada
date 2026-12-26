@@ -277,6 +277,7 @@ func (a *app) lyricPosition(i int) time.Duration {
 	return max(0, a.lyrics[i].at+a.lyricDelay())
 }
 func (a *app) seekTo(pos time.Duration) {
+	a.syncGapless()
 	a.cancelCrossfade()
 	t, ok := a.songs[a.Last]
 	if !ok {
@@ -284,7 +285,7 @@ func (a *app) seekTo(pos time.Duration) {
 	}
 	d := t.Length
 	if a.player != nil {
-		d = a.player.Duration()
+		d = a.trackDuration()
 	}
 	if d > 0 {
 		pos = max(0, min(d, pos))
@@ -292,7 +293,17 @@ func (a *app) seekTo(pos time.Duration) {
 		pos = max(0, pos)
 	}
 	if a.player != nil {
-		a.player.Seek(pos)
+		if r := a.gaplessActive(); r != nil {
+			// Avoid crossing into the next segment on a paused seek to
+			// the end of this track; the natural boundary remains intact.
+			if r.index+1 < len(r.keys) {
+				pos = min(pos, max(0, d-time.Second/time.Duration(r.decoder.SampleRate())))
+			}
+			r.finished = false
+			a.player.Seek(r.decoder.SegmentStart(r.index) + pos)
+		} else {
+			a.player.Seek(pos)
+		}
 	} else {
 		a.Position = pos
 	}
@@ -301,7 +312,7 @@ func (a *app) seekTo(pos time.Duration) {
 func (s screen) lines() {
 	pos := s.Position
 	if s.player != nil {
-		pos = s.player.Position()
+		pos = s.trackPosition()
 	}
 	i := s.activeLyric(pos)
 	ui.Column(s.c).Gap(12).AlignItems(ui.Center).Children(func() {
@@ -357,7 +368,7 @@ func (s screen) lyricView() {
 	}
 	at := s.Position
 	if s.player != nil {
-		at = s.player.Position()
+		at = s.trackPosition()
 	}
 	i := s.activeLyric(at)
 	if !s.lyricManual && i >= 0 && i != s.lineIndex {

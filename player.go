@@ -65,8 +65,8 @@ func (s screen) footer() {
 	pos, d := s.Position, t.Length
 	action := "Play"
 	if p := s.player; p != nil {
-		pos = p.Position()
-		d = p.Duration()
+		pos = s.trackPosition()
+		d = s.trackDuration()
 		if p.Playing() {
 			action = "Pause"
 			c.After(250 * time.Millisecond)

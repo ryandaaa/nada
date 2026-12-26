@@ -46,7 +46,7 @@ func (r remote) SeekOffset(us int64) *dbus.Error {
 	return r.do(func() {
 		pos := r.a.Position
 		if r.a.player != nil {
-			pos = r.a.player.Position()
+			pos = r.a.trackPosition()
 		}
 		pos = max(0, pos)
 		delta := safeMicros(us)
@@ -59,6 +59,7 @@ func (r remote) SeekOffset(us int64) *dbus.Error {
 }
 func (r remote) SetPosition(id dbus.ObjectPath, us int64) *dbus.Error {
 	return r.do(func() {
+		r.a.syncGapless()
 		if id == mprisTrackID(r.a.Last) && us >= 0 {
 			r.a.seekTo(safeMicros(us))
 		}
@@ -99,7 +100,7 @@ func (a *app) mediaCaps() mediaCapabilities {
 	t, known := a.songs[a.Last]
 	caps := mediaCapabilities{play: known || len(a.paths) > 0, pause: a.player != nil, seek: known && t.Length > 0}
 	if a.player != nil {
-		caps.seek = a.player.Duration() > 0
+		caps.seek = a.trackDuration() > 0
 	}
 	order := a.queueOrder()
 	i := slices.Index(order, a.Last)
@@ -119,7 +120,7 @@ func (a *app) mediaCaps() mediaCapabilities {
 	}
 	pos := a.Position
 	if a.player != nil {
-		pos = a.player.Position()
+		pos = a.trackPosition()
 	}
 	caps.previous = known && pos > 3*time.Second
 	if !caps.previous && i > 0 {
@@ -238,7 +239,7 @@ func (a *app) connectMedia() {
 		st := "Stopped"
 		var us int64
 		if p := a.player; p != nil {
-			us = p.Position().Microseconds()
+			us = a.trackPosition().Microseconds()
 			st = "Paused"
 			if p.Playing() {
 				st = "Playing"
@@ -265,6 +266,9 @@ func (a *app) connectMedia() {
 			lastShuffle = a.Shuffle
 		}
 		if t, ok := a.songs[a.Last]; ok {
+			if a.player != nil {
+				t.Length = a.trackDuration()
+			}
 			if last != a.Last || lastTrack != t {
 				last = a.Last
 				lastTrack = t

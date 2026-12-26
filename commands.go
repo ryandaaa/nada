@@ -33,7 +33,7 @@ func (a *app) openCommands() {
 func (a *app) seekBy(delta time.Duration) {
 	pos := a.Position
 	if a.player != nil {
-		pos = a.player.Position()
+		pos = a.trackPosition()
 	}
 	a.seekTo(pos + delta)
 }

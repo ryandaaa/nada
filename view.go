@@ -28,6 +28,9 @@ type screen struct {
 }
 
 func (a *app) view(c *ui.Context) {
+	if a.syncGapless() {
+		a.save()
+	}
 	if a.publish != nil {
 		a.publish()
 	}

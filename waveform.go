@@ -371,8 +371,8 @@ func (s screen) waveform(k string) {
 	if canSeek {
 		pos = s.Position
 		if s.player != nil {
-			pos = s.player.Position()
-			if actual := s.player.Duration(); actual > 0 {
+			pos = s.trackPosition()
+			if actual := s.trackDuration(); actual > 0 {
 				d = actual
 			}
 		}

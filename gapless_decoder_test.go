@@ -392,3 +392,141 @@ func TestGaplessRejectRealLossyFile(t *testing.T) {
 		t.Fatal("lossy source did not produce incompatibility", err)
 	}
 }
+
+func TestGaplessRunMixedFourTracks(t *testing.T) {
+	dir := t.TempDir()
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg unavailable")
+	}
+	lengths := []int{1021, 7311, 333, 12317}
+	paths := []string{}
+	expected := []float32{}
+	start := int64(0)
+	starts := []int64{}
+	for i, n := range lengths {
+		name := []string{"a", "b", "c", "d"}[i]
+		path, samples := gaplessTestWAV(t, dir, name, 44100, 2, n, 9+i)
+		if i%2 == 1 {
+			dest := filepath.Join(dir, name+".flac")
+			if out, e := exec.Command(ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", path, "-c:a", "flac", dest).CombinedOutput(); e != nil {
+				t.Skipf("FLAC fixture: %v %s", e, out)
+			}
+			path = dest
+		}
+		paths = append(paths, path)
+		expected = append(expected, samples...)
+		starts = append(starts, start)
+		start += int64(n)
+	}
+	d, err := openGaplessRun(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if d.SegmentCount() != 4 || d.Len() != start {
+		t.Fatal("metadata", d.SegmentCount(), d.Len())
+	}
+	buf := make([]float32, len(expected))
+	if n, e := d.Read(buf); n != len(buf) || e != io.EOF || d.Failed() {
+		t.Fatal("all three joins", n, e, d.Failed())
+	}
+	requirePCMIdentical(t, buf, expected)
+	for _, i := range []int{3, 1, 2, 0, 3, 0} {
+		s, e, ok := d.SegmentBounds(i)
+		if !ok || s != starts[i] || e-s != int64(lengths[i]) {
+			t.Fatal("bounds", i, s, e, ok)
+		}
+		segment := d.SegmentAt(d.SegmentStart(i))
+		if segment.Index != i || segment.Position != 0 || segment.Duration != d.SegmentDuration(i) {
+			t.Fatal("time map", i, segment)
+		}
+		if i > 0 && d.SegmentAt(d.SegmentStart(i)-time.Nanosecond).Index != i-1 {
+			t.Fatal("pre-boundary", i)
+		}
+		at := max(int64(0), s-3)
+		if err := d.SetPosition(at); err != nil {
+			t.Fatal(err)
+		}
+		buf := make([]float32, min(211, int(d.Len()-at))*2)
+		n, readErr := d.Read(buf)
+		if n != len(buf) || (readErr != nil && readErr != io.EOF) {
+			t.Fatal("seek read", i, n, readErr)
+		}
+		requirePCMIdentical(t, buf, expected[at*2:at*2+int64(n)])
+	}
+	for i := 0; i < 3; i++ {
+		if d.SegmentStart(i)+d.SegmentDuration(i) != d.SegmentStart(i+1) {
+			t.Fatal("rounding discontinuity", i)
+		}
+	}
+}
+
+func TestGaplessRunMalformedMiddle(t *testing.T) {
+	valid := func() *gaplessFake {
+		return &gaplessFake{rate: 48000, ch: 2, length: 2, samples: []float32{.1, -.1, .2, -.2}}
+	}
+	fakes := []*gaplessFake{valid(), valid(), valid(), valid()}
+	fakes[2].samples = fakes[2].samples[:2]
+	inputs := []gaplessInput{}
+	for _, f := range fakes {
+		inputs = append(inputs, gaplessInput{f, "wav", f})
+	}
+	d, err := newGaplessRun(inputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]float32, 16)
+	n, err := d.Read(buf)
+	if n != 10 || !errors.Is(err, io.ErrUnexpectedEOF) || !d.Failed() || fakes[3].cursor != 0 {
+		t.Fatal("malformed middle leaked to later source", n, err, d.Failed(), fakes[3].cursor)
+	}
+	if err := d.SetPosition(6); err != nil || d.Failed() {
+		t.Fatal("valid explicit seek should recover", err, d.Failed())
+	}
+	if n, e := d.Read(buf); n != 4 || e != io.EOF || d.Failed() {
+		t.Fatal("recovered final source", n, e, d.Failed())
+	}
+	d.Close()
+	d.Close()
+	for _, f := range fakes {
+		if f.closed != 1 {
+			t.Fatal("not closed exactly once", f.closed)
+		}
+	}
+}
+
+func TestGaplessRunBoundsAndDuplicateOwnership(t *testing.T) {
+	inputs := make([]gaplessInput, maxGaplessTracks+1)
+	for i := range inputs {
+		f := &gaplessFake{rate: 48000, ch: 1, length: 1, samples: []float32{.1}}
+		inputs[i] = gaplessInput{f, "wav", f}
+	}
+	if d, e := newGaplessRun(inputs); d != nil || e == nil {
+		t.Fatal("unbounded run", d, e)
+	}
+	if d, e := newGaplessRun(inputs[:1]); d != nil || e == nil {
+		t.Fatal("single input run", d, e)
+	}
+	if d, e := newGaplessRun([]gaplessInput{inputs[0], inputs[0]}); d != nil || e == nil {
+		t.Fatal("duplicate decoder ownership", d, e)
+	}
+	d, e := newGaplessRun(inputs[:maxGaplessTracks])
+	if e != nil {
+		t.Fatal(e)
+	}
+	buf := make([]float32, maxGaplessTracks)
+	if n, e := d.Read(buf); n != len(buf) || e != io.EOF || d.Failed() {
+		t.Fatal(n, e)
+	}
+	d.Close()
+	for i, input := range inputs {
+		expected := 1
+		if i == maxGaplessTracks {
+			expected = 0
+		}
+		if input.decoder.(*gaplessFake).closed != expected {
+			t.Fatal(i, "wrong closure ownership")
+		}
+	}
+}

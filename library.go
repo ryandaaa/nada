@@ -32,6 +32,7 @@ type playlist struct {
 type settings struct {
 	equalizerSettings
 	crossfadeSettings
+	gaplessSettings
 	RepeatMode   string
 	ShuffleOrder []string
 	playbackSettings
@@ -65,6 +66,7 @@ type app struct {
 	stateStore stateStore
 	audioEQ    *equalizerControl
 	crossfadeState
+	gapless         *gaplessPlayback
 	queueEpoch      uint64
 	pendingPlayback *playbackIntent
 	uiState
@@ -104,6 +106,9 @@ func newApp(dir string) *app {
 	a := &app{dir: dir, page: "Home", images: map[string]ui.ImageSource{}, songs: map[string]track{}}
 	a.Volume = .72
 	a.settings, a.stateStore = loadStateStore(dir, a.settings)
+	if a.GaplessEnabled {
+		a.CrossfadeSeconds = 0
+	}
 	if a.stateStore.warning != "" {
 		a.msg = a.stateStore.warning
 	}
@@ -122,7 +127,8 @@ func (a *app) save() {
 		return
 	}
 	if a.player != nil {
-		a.Position = a.player.Position()
+		a.syncGapless()
+		a.Position = a.trackPosition()
 	}
 	if err := a.stateStore.save(a.dir, a.settings); err != nil {
 		a.msg = err.Error()
@@ -195,6 +201,7 @@ func (a *app) refresh() {
 func (a *app) reload()     { a.reloadWithCache(false) }
 func (a *app) coldReload() { a.reloadWithCache(true) }
 func (a *app) reloadWithCache(cold bool) {
+	a.detachGapless()
 	a.cancelCrossfade()
 	a.generation++
 	a.scanning = true
@@ -218,6 +225,11 @@ func (a *app) applyWatchResult(result libraryWatchResult) {
 	}
 	a.cancelCrossfade()
 	a.msg = ""
+	if r := a.gaplessActive(); r != nil && slices.ContainsFunc(r.keys, func(k string) bool {
+		return slices.Contains(result.updated, k) || slices.Contains(result.removed, k)
+	}) {
+		a.detachGapless()
+	}
 	a.invalidateWaveformTracks(result.updated, result.removed)
 	a.paths = result.paths
 	a.songs = result.songs
@@ -348,6 +360,9 @@ func uniqueFront(k string, keys []string) []string {
 	return append([]string{k}, slices.DeleteFunc(keys, func(v string) bool { return v == k })...)
 }
 func (a *app) close() {
+	a.syncGapless()
+	a.stopGaplessWatch()
+	a.gapless = nil
 	a.cancelTelegramPlayback()
 	a.cancelCrossfade()
 	a.stopCrossfadeWatch()
@@ -380,7 +395,14 @@ func (a *app) start(k string) bool {
 			return accepted
 		}
 	}
-	p, e := openEQPlayer(path, a.equalizerControl())
+	run := a.openGaplessPlayback(k, intent)
+	var p *audio.Player
+	var e error
+	if run != nil {
+		p = run.player
+	} else {
+		p, e = openEQPlayer(path, a.equalizerControl())
+	}
 	if e != nil {
 		a.pendingPlayback = nil
 		a.msg = fmt.Sprintf("Could not play %s: %v", filepath.Base(k), e)
@@ -394,14 +416,20 @@ func (a *app) start(k string) bool {
 		if intent.replaceQueue {
 			a.resetQueue(intent.keys, k)
 		}
-		if intent.resume > 0 && intent.resume < p.Duration() {
+		duration := p.Duration()
+		if run != nil {
+			duration = run.decoder.SegmentDuration(0)
+		}
+		if intent.resume > 0 && intent.resume < duration {
 			p.Seek(intent.resume)
 		}
 	}
 	p.SetVolume(a.playVolume(k)).SetLoop(a.repeatMode() == repeatOne && !a.sleepAtEnd)
 	a.applyPlaybackControls(p)
+	a.gapless = run
 	a.adoptPlayer(k, path, p)
 	p.Play()
+	a.gaplessWatch()
 	a.crossfadeWatch()
 	a.save()
 	return true
@@ -419,37 +447,56 @@ func (a *app) adoptPlayer(k, path string, p *audio.Player) {
 	a.msg = ""
 	a.Recent = uniqueFront(k, a.Recent)
 	a.Recent = a.Recent[:min(len(a.Recent), 80)]
-	p.OnEnd(func() {
-		mygo.RunOnMain(func() {
-			if a.player != p || p.Playing() {
-				return
-			}
-			if a.crossfadeEnded(p) {
-				a.refresh()
-				return
-			}
-			if !a.consumeSleepEnd() {
-				if k, ok := a.nextQueueKey(1, true); ok && a.tg.want == "" {
-					a.start(k)
-				} else {
-					a.save()
-				}
-			}
-			a.refresh()
-		})
-	})
+	a.bindPlayerEnd(p)
 	now := time.Now()
 	a.recordStart(k, now)
 	a.appendHistory(k, now)
 	a.save()
 }
+
+func (a *app) bindPlayerEnd(p *audio.Player) {
+	p.OnEnd(func() { mygo.RunOnMain(func() { a.handlePlayerEnd(p) }) })
+}
+
+func (a *app) handlePlayerEnd(p *audio.Player) {
+	if a.player != p || p.Playing() {
+		return
+	}
+	if r := a.gaplessActive(); r != nil {
+		a.stopGaplessWatch()
+		a.syncGapless()
+		if r.decoder.Failed() {
+			pos := a.trackPosition()
+			a.close()
+			a.Position = pos
+			a.msg = "Lossless transition stopped: invalid audio data."
+			a.save()
+			a.refresh()
+			return
+		}
+		r.finished = true
+	}
+	if a.crossfadeEnded(p) {
+		a.refresh()
+		return
+	}
+	if !a.consumeSleepEnd() {
+		if k, ok := a.nextQueueKey(1, true); ok && a.tg.want == "" {
+			a.start(k)
+		} else {
+			a.save()
+		}
+	}
+	a.refresh()
+}
 func (a *app) play(k string) { a.playCollection(a.visible(), k) }
 func (a *app) step(delta int) {
+	a.syncGapless()
 	a.cancelTelegramPlayback()
 	a.cancelCrossfade()
 	pos := a.Position
 	if a.player != nil {
-		pos = a.player.Position()
+		pos = a.trackPosition()
 	}
 	if delta < 0 && pos > 3*time.Second {
 		a.seekTo(0)
@@ -482,6 +529,7 @@ func (a *app) changeRepeat() {
 	a.crossfadeWatch()
 }
 func (a *app) toggle() {
+	a.syncGapless()
 	a.cancelCrossfade()
 	if a.tg.want != "" {
 		a.cancelTelegramPlayback()
@@ -498,10 +546,16 @@ func (a *app) toggle() {
 		}
 	} else if a.player.Playing() {
 		a.player.Pause()
+		a.stopGaplessWatch()
 		a.stopCrossfadeWatch()
 		a.save()
 	} else {
+		if r := a.gaplessActive(); r != nil && (r.finished || a.player.Position() >= a.player.Duration()) {
+			a.start(a.Last)
+			return
+		}
 		a.player.Play()
+		a.gaplessWatch()
 		a.crossfadeWatch()
 	}
 }

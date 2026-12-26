@@ -40,3 +40,11 @@
 - Gapless engine experiment only: two compatible WAV/FLAC lossless streams concatenate exact decoded frames at their boundary; seek and EOF behavior verified through a single MyGo player. No user-facing gapless toggle or full queue integration in this milestone. MP3 is excluded. Physical audio remains unverified.
 - Validation: full test suite, Go vet, module integrity, native build, targeted race tests. Actual native recovery screen in both themes. No package shipped.
 - Next: bounded compatible gapless runs with track-relative timeline and guarded transport, or defer to safe fallback if integration is not trustworthy.
+
+
+## Milestone 25 · 0.3.13
+- Opt-in compatible lossless gapless runs (2–12 consecutive local WAV/FLAC tracks with matching decoded sample rate and channels, known frame length, bounded total duration). One real MyGo player and contiguous PCM decoder; no added samples or lossy-padding claims.
+- Track-relative transport, artwork, lyrics, waveform, saved position, history and media-control mapping follow audible player clock, not decoder read-ahead. Queue edits or incompatible playback mode changes detach safely into the current standalone track while preserving pause, position and history; decoder failures stop rather than credit unplayed tracks.
+- Off by default; incompatible files/modes fall back, including crossfade, EQ, ReplayGain, speed changes, repeat/shuffle and sleep. Runs longer than twelve tracks have a normal transition at the run boundary, and MP3/OGG/Telegram are not claimed gapless.
+- Exact PCM unit tests across three joins with real WAV/FLAC; native timed-null player tests of natural boundaries, seek, resume, queue edits, final-track replay, mode changes and fallback. 132 top-level tests passed, 11 optional/environment-dependent skipped. 14 targeted gapless race tests, Go vet, module verification and native build passed. Physical output device still requires verification.
+- Next: library health duplicate review, metadata sequence editing, and further usability/operational testing.

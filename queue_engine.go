@@ -27,6 +27,9 @@ func (a *app) repeatMode() string {
 }
 
 func (a *app) setRepeatMode(mode string) {
+	if mode != a.repeatMode() {
+		a.detachGapless()
+	}
 	switch mode {
 	case repeatOff, repeatAll, repeatOne:
 		a.RepeatMode = mode
@@ -69,6 +72,7 @@ func shuffledKeys(keys []string) []string {
 }
 
 func (a *app) resetQueue(keys []string, start string) {
+	a.detachGapless()
 	a.queueEpoch++
 	a.Queue = uniqueQueueKeys(keys)
 	if start != "" && !slices.Contains(a.Queue, start) {
@@ -130,6 +134,9 @@ func (a *app) syncShuffleOrder() {
 }
 
 func (a *app) setShuffle(on bool) {
+	if a.Shuffle != on {
+		a.detachGapless()
+	}
 	if a.Shuffle != on {
 		a.Shuffle = on
 		a.ShuffleOrder = nil
@@ -245,6 +252,7 @@ func moveQueueEnd(order []string, key string) []string {
 }
 
 func (a *app) enqueueNext(key string) bool {
+	a.detachGapless()
 	if !a.queueTrackAvailable(key) || key == a.Last {
 		return false
 	}
@@ -258,6 +266,7 @@ func (a *app) enqueueNext(key string) bool {
 }
 
 func (a *app) enqueueAppend(key string) bool {
+	a.detachGapless()
 	if !a.queueTrackAvailable(key) || key == a.Last {
 		return false
 	}
@@ -288,6 +297,7 @@ func movedQueueReference(order []string, from, to int) []string {
 }
 
 func (a *app) reorderUpcoming(from, to string) bool {
+	a.detachGapless()
 	if a.queueEmpty || from == to || !a.queueTrackAvailable(from) || !a.queueTrackAvailable(to) {
 		return false
 	}
@@ -338,6 +348,7 @@ func (a *app) deleteQueuedKeys(keys []string) {
 }
 
 func (a *app) clearPlaybackQueue() queueClearUndo {
+	a.detachGapless()
 	if a.queueEmpty {
 		return queueClearUndo{}
 	}
@@ -350,6 +361,7 @@ func (a *app) clearPlaybackQueue() queueClearUndo {
 }
 
 func (a *app) removeQueueReference(key string) (queueClearUndo, bool) {
+	a.detachGapless()
 	if key == "" || key == a.Last {
 		return queueClearUndo{}, false
 	}
@@ -411,6 +423,7 @@ func mergeQueueUndo(current, oldOrder, restore []string) []string {
 }
 
 func (a *app) undoClearPlaybackQueue(token queueClearUndo) bool {
+	a.detachGapless()
 	if !token.valid || token.epoch != a.queueEpoch {
 		return false
 	}

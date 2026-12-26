@@ -59,6 +59,9 @@ func (a *app) applyPlaybackControls(player *audio.Player) {
 }
 
 func (a *app) setPlaybackRate(rate float64) {
+	if normalizePlaybackRate(rate) != a.playbackSettings.rate() {
+		a.detachGapless()
+	}
 	a.cancelCrossfade()
 	a.PlaybackRate = normalizePlaybackRate(rate)
 	a.applyPlaybackControls(a.player)
