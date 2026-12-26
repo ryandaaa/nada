@@ -217,7 +217,7 @@ func TestPlaybackCard(t *testing.T) {
 		tt := ui.NewTester(a.view, 1520, 960)
 		bar, ok := tt.Find("Playback bar")
 		main, found := tt.Find("Main surface")
-		if !ok || !found || bar.X != 14 || bar.W != 1492 || bar.Y+bar.H != 960 || bar.Y-main.Y-main.H != 14 {
+		if !ok || !found || bar.X != 0 || bar.W != 1520 || bar.Y+bar.H != 960 || bar.Y-main.Y-main.H != 14 {
 			t.Fatalf("bar %v main %v", bar, main)
 		}
 	}

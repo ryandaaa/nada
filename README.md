@@ -2,11 +2,11 @@
 
 Native desktop player built with Go and MyGo. Onest is embedded. The sidebar wordmark and launcher initial are custom SVG outlines.
 
-![Nada home](docs/screens/15-Expanded.png)
+![Nada home](docs/screens/16-Expanded.png)
 
 ## Debian 13 · amd64
 
-For a downloaded package, run `sudo apt install ./nada_0.3.3_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. Use Refresh after adding files.
+For a downloaded package, run `sudo apt install ./nada_0.3.4_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. Use Refresh after adding files.
 
 If building from a checkout, install Go 1.27.3 or later and run
 
