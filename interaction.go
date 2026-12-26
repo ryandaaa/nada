@@ -55,6 +55,10 @@ func (a *app) resetPage() {
 	a.anchor = 0
 }
 func (a *app) prepare(c *ui.Context) {
+	a.pollStateWrites()
+	if a.stateWritesPending() {
+		c.After(100 * time.Millisecond)
+	}
 	a.pollHealthScan()
 	if a.healthJob != nil {
 		c.After(150 * time.Millisecond)

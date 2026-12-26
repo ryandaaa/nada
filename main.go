@@ -94,8 +94,19 @@ func main() {
 		log.Fatal(err)
 	}
 	a.cancelHealthScan()
+	a.cancelTelegramTransfer()
+	a.cancelTelegramSync()
+	if a.tg.client != nil {
+		a.tg.client.request("close", "shutdown", nil)
+	}
 	a.watcher.close()
-	a.save()
+	if a.player != nil {
+		a.player.Pause()
+		a.syncGapless()
+		a.Position = a.trackPosition()
+	}
+	a.close()
+	a.finishStateWrites()
 }
 
 //go:embed wordmark.svg

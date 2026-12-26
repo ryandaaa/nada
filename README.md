@@ -6,7 +6,7 @@ Native desktop player built with Go and MyGo. Onest is embedded. The sidebar wor
 
 ## Debian 13 amd64
 
-For a downloaded package, run `sudo apt install ./nada_0.3.15_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. The optional folder watcher indexes changes automatically; Refresh forces a fresh metadata scan. An unchanged library can reuse its private metadata index at startup.
+For a downloaded package, run `sudo apt install ./nada_0.3.16_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. The optional folder watcher indexes changes automatically; Refresh forces a fresh metadata scan. An unchanged library can reuse its private metadata index at startup.
 
 If building from a checkout, install Go 1.27.3 or later and run
 
@@ -28,6 +28,7 @@ Run `sh packaging/debian.sh` on Debian to build the package in dist. The Linux d
 
 
 - Mature queue: repeat Off/All/One, persisted shuffle permutation without repeats within a cycle, original queue order retained on unshuffle, reorder only upcoming tracks, clear and undo without losing later additions. Off stops after the final track. Previous restarts the current track after three seconds.
+- Explicit Telegram offline download, real byte/speed progress and cancellation; selecting the same track for play promotes that transfer, and stale completions never autoplay. Full download only, no progressive streaming.
 - Unicode-aware search: multiword terms, quoted phrases and metadata filters such as `artist:"Name"`, `genre:ambient`, `year:2025`, `format:flac`, `source:telegram`, `liked:yes`.
 - On-demand Library health review: bounded SHA-256 and size checks distinguish exact duplicate files from possible artist/title matches; no deletion or media modification.
 - Experimental opt-in gapless lossless playback: 2–12 compatible local WAV/FLAC tracks, one continuous decoded PCM timeline at 1×. Track-relative seek, history and queue edits remain independent; incompatible formats, DSP, shuffle/repeat and sleep timers use normal transitions. Physical audio output not yet verified.
@@ -60,7 +61,7 @@ Run `sh packaging/debian.sh` on Debian to build the package in dist. The Linux d
 - Click + beside Playlists to create a list. Use + on a row to choose playlists, then Done to apply. Ctrl and Shift select multiple songs. Open the floating overflow menu at the pointer for queue actions. Minus removes a reference from the list or queue and leaves the file in place.
 - Playlist cover and name scroll away, while search and sortable column headers pin to the top. Rename from the pencil next to the title. Use Cover on a playlist to select a PNG or JPEG. Drag the cover to reposition it. Keep the image at its original path.
 - Click the artwork or expand control for immersive playback. Matching local files such as Track.flac and Track.lrc enable timed text. Click a line to seek.
-- Favorites, playlists, queue, theme, volume and playback position are local. On Linux this state is stored in the Nada directory under XDG_CONFIG_HOME or ~/.config. State saves keep a previous validated generation and recover corrupt settings with a visible warning. A small generation-bound transport checkpoint persists position/volume without rewriting the entire library state. The desktop single-instance lock forwards later launches to the running window where supported.
+- Favorites, playlists, queue, theme, volume and playback position are local. On Linux this state is stored in the Nada directory under XDG_CONFIG_HOME or ~/.config. State saves keep a previous validated generation and recover corrupt settings with a visible warning. A small generation-bound transport checkpoint persists position/volume without rewriting the entire library state. The native UI queues coalesced full-state snapshots to one background writer; transaction-critical metadata/backup/lyrics changes and graceful shutdown use a durable barrier. The desktop single-instance lock forwards later launches to the running window where supported.
 - Linux exposes transport, track metadata, seek/rate, repeat/shuffle, volume and capability properties on org.mpris.MediaPlayer2.Nada when a session bus is available. A real desktop D-Bus session remains unverified in the sandbox.
 
 ## Optional Telegram source

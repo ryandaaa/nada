@@ -195,7 +195,7 @@ func (a *app) importLyrics(k, path string) error {
 	oldMsg := a.msg
 	a.LyricImports[k] = name
 	a.msg = ""
-	a.save()
+	a.saveSync()
 	if a.msg != "" {
 		e := errors.New(a.msg)
 		if had {
@@ -235,7 +235,7 @@ func (a *app) removeLyricsOverride() {
 	previous, oldMsg := a.LyricImports[k], a.msg
 	delete(a.LyricImports, k)
 	a.msg = ""
-	a.save()
+	a.saveSync()
 	if a.msg != "" {
 		a.lyricMessage = a.msg
 		a.LyricImports[k] = previous

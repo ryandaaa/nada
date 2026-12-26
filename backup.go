@@ -820,7 +820,7 @@ func (a *app) commitBackupMerge(p backupMerge) error {
 	a.Lists, a.Descriptions, a.Likes = p.lists, p.descriptions, p.likes
 	a.MetadataOverrides, a.LyricImports, a.LyricOffsets = p.metadata, p.lyrics, p.offsets
 	a.msg = ""
-	a.save()
+	a.saveSync()
 	if a.msg != "" {
 		e := errors.New(a.msg)
 		a.settings, a.msg = prev, oldMsg

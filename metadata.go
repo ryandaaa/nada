@@ -392,7 +392,7 @@ func (a *app) persistMetadata(next map[string]metadataOverride, keys []string) e
 	}
 	previous, oldMessage := a.MetadataOverrides, a.msg
 	a.MetadataOverrides, a.msg = next, ""
-	a.save()
+	a.saveSync()
 	if a.msg != "" {
 		err := errors.New(a.msg)
 		a.MetadataOverrides, a.msg = previous, oldMessage

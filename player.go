@@ -60,6 +60,7 @@ func (s screen) slider(label string, v *float64, limit float64) ui.Element {
 	})
 }
 func (s screen) footer() {
+	s.telegramTransferView()
 	c := s.c
 	t := s.songs[s.Last]
 	pos, d := s.Position, t.Length

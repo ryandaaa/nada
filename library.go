@@ -62,6 +62,7 @@ type settings struct {
 	Position                    time.Duration
 }
 type app struct {
+	appStateWriter
 	queueViewCache
 	searchEpoch uint64
 	libraryHealthState
@@ -124,19 +125,16 @@ func newApp(dir string) *app {
 	return a
 }
 func (a *app) save() {
-	a.cached = false
-	a.QueueCleared = a.queueEmpty
+	a.prepareFullStateSave()
 	if a.dir == "" {
 		return
 	}
-	if a.player != nil {
-		a.syncGapless()
-		a.Position = a.trackPosition()
+	if w := a.ensureStateWriter(); w != nil {
+		a.stateWriterLast, a.stateWriterLastKnown = a.Last, true
+		a.noteStateWrite(w.submitFull(a.settings))
+		return
 	}
-	if err := a.stateStore.save(a.dir, a.settings); err != nil {
-		a.msg = err.Error()
-	}
-
+	a.saveFullDirect()
 }
 func (a *app) saveTransport() {
 	if a.dir == "" {
@@ -146,9 +144,19 @@ func (a *app) saveTransport() {
 		a.syncGapless()
 		a.Position = a.trackPosition()
 	}
+	if w := a.ensureStateWriter(); w != nil {
+		if !a.stateWriterLastKnown || a.stateWriterLast != a.Last {
+			// New identities need a full generation before applying
+			// relative transport checkpoints.
+			cached := a.cached
+			a.save()
+			a.cached = cached
+			return
+		}
+		a.noteStateWrite(w.submitTransport(a.Last, a.Position, a.Volume))
+		return
+	}
 	if !a.stateStore.transportReady(a.Last) {
-		// First checkpoint or a different track needs a full durable
-		// generation. Ordinary seek/volume/clock updates do not.
 		cached := a.cached
 		a.save()
 		a.cached = cached
@@ -156,6 +164,9 @@ func (a *app) saveTransport() {
 	}
 	if err := a.stateStore.saveTransport(a.dir, a.Last, a.Position, a.Volume); err != nil {
 		a.msg = err.Error()
+		a.stateWriteError = a.msg
+	} else {
+		a.stateWriteError = ""
 	}
 }
 func readTrack(path string) (t track) {
@@ -536,7 +547,7 @@ func (a *app) handlePlayerEnd(p *audio.Player) {
 		return
 	}
 	if !a.consumeSleepEnd() {
-		if k, ok := a.nextQueueKey(1, true); ok && a.tg.want == "" {
+		if k, ok := a.nextQueueKey(1, true); ok && !a.tg.playbackPending() {
 			a.start(k)
 		} else {
 			a.save()
@@ -586,7 +597,7 @@ func (a *app) changeRepeat() {
 func (a *app) toggle() {
 	a.syncGapless()
 	a.cancelCrossfade()
-	if a.tg.want != "" {
+	if a.tg.playbackPending() {
 		a.cancelTelegramPlayback()
 		a.msg = ""
 		if a.player == nil || !a.player.Playing() {

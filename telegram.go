@@ -11,14 +11,16 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
 type tdClient struct {
-	id      uintptr
-	send    func(uintptr, string)
-	receive func(uintptr, float64) string
-	destroy func(uintptr)
+	progressFile atomic.Int64
+	id           uintptr
+	send         func(uintptr, string)
+	receive      func(uintptr, float64) string
+	destroy      func(uintptr)
 }
 type object = map[string]any
 type tgState struct {
@@ -54,6 +56,7 @@ type tdEvent struct {
 	ChatID   int64 `json:"chat_id"`
 	Size     int64
 	Local    tdSyncLocal
+	File     tdSyncFile
 	Content  tdSyncContent
 	Messages []tdSyncMessage
 	NextFrom int64 `json:"next_from_message_id"`
@@ -83,6 +86,8 @@ func (a *app) connect() {
 	*t = tgState{client: cl, state: "Connecting", api: api, hash: os.Getenv("NADA_API_HASH"), key: os.Getenv("NADA_DB_KEY"), files: map[string]int{}, cache: map[string]string{}, tracks: map[string]track{}}
 	go func() {
 		defer cl.destroy(cl.id)
+		var lastProgress time.Time
+		var lastProgressID int
 		for {
 			raw := cl.receive(cl.id, 1)
 			if raw == "" {
@@ -90,6 +95,23 @@ func (a *app) connect() {
 			}
 			var ev tdEvent
 			if json.Unmarshal([]byte(raw), &ev) != nil {
+				continue
+			}
+			if ev.Type == "updateFile" {
+				id := ev.File.ID
+				if id <= 0 || int64(id) != cl.progressFile.Load() {
+					continue
+				}
+				now := time.Now()
+				if id == lastProgressID && now.Sub(lastProgress) < 150*time.Millisecond && !ev.File.Local.Complete {
+					continue
+				}
+				lastProgress, lastProgressID = now, id
+				mygo.RunOnMain(func() {
+					if a.tg.client == cl && a.updateTelegramTransfer(ev.File, now) {
+						a.refresh()
+					}
+				})
 				continue
 			}
 			if ev.Type != "updateAuthorizationState" && ev.Extra == "" {
@@ -108,6 +130,10 @@ func (a *app) connect() {
 	}()
 }
 func (a *app) handleTD(ev tdEvent) {
+	if ev.Type == "updateFile" {
+		a.updateTelegramTransfer(ev.File, time.Now())
+		return
+	}
 	if a.handleTelegramSync(ev) {
 		return
 	}
@@ -116,8 +142,7 @@ func (a *app) handleTD(ev tdEvent) {
 	switch ev.Type {
 	case "error":
 		if ev.Extra == t.want {
-			a.msg = "Audio download failed. Open Telegram settings to retry."
-			t.want = ""
+			a.telegramPlaybackFail("Audio download failed. Open Telegram settings to retry.")
 		}
 		t.note = fmt.Sprintf("Telegram error %d. Check the current step and retry.", ev.Code)
 		return
@@ -128,7 +153,7 @@ func (a *app) handleTD(ev tdEvent) {
 		switch t.state {
 		case "WaitTdlibParameters":
 			dir := filepath.Join(a.dir, "telegram")
-			cl.request("setTdlibParameters", "params", object{"api_id": t.api, "api_hash": t.hash, "database_directory": dir, "files_directory": filepath.Join(dir, "cache"), "database_encryption_key": t.key, "use_file_database": true, "use_message_database": true, "use_chat_info_database": true, "use_secret_chats": false, "system_language_code": "en", "device_model": "Nada Desktop", "application_version": "0.3.15"})
+			cl.request("setTdlibParameters", "params", object{"api_id": t.api, "api_hash": t.hash, "database_directory": dir, "files_directory": filepath.Join(dir, "cache"), "database_encryption_key": t.key, "use_file_database": true, "use_message_database": true, "use_chat_info_database": true, "use_secret_chats": false, "system_language_code": "en", "device_model": "Nada Desktop", "application_version": "0.3.16"})
 		case "Ready":
 			a.telegramReady()
 		case "Closed":
@@ -188,6 +213,9 @@ func (a *app) disconnect() {
 		}
 		return false
 	})
+	if a.tg.client != nil {
+		a.tg.client.progressFile.Store(0)
+	}
 	a.tg = tgState{}
 	a.source = ""
 	a.syncShuffleOrder()
@@ -241,7 +269,7 @@ func (s screen) telegram() {
 		s.telegramSources()
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
 			ui.Spacer(c)
-			s.action("Sign out", func() { s.cancelTelegramPlayback(); s.cancelTelegramSync(); t.client.request("logOut", "logout", nil) })
+			s.action("Sign out", func() { s.cancelTelegramTransfer(); s.cancelTelegramSync(); t.client.request("logOut", "logout", nil) })
 		})
 
 	default:
@@ -250,7 +278,7 @@ func (s screen) telegram() {
 	if t.state != "Ready" {
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
 			ui.Spacer(c)
-			s.action("Disconnect", func() { s.cancelTelegramPlayback(); s.cancelTelegramSync(); t.client.request("close", "close", nil) })
+			s.action("Disconnect", func() { s.cancelTelegramTransfer(); s.cancelTelegramSync(); t.client.request("close", "close", nil) })
 		})
 	}
 }

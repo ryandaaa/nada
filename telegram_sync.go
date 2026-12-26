@@ -39,15 +39,17 @@ const (
 )
 
 type tdSyncLocal struct {
-	Path     string
-	Complete bool `json:"is_downloading_completed"`
+	Path       string
+	Complete   bool  `json:"is_downloading_completed"`
+	Downloaded int64 `json:"downloaded_size"`
 }
 
 type tdSyncFile struct {
-	ID     int
-	Size   int64
-	Local  tdSyncLocal
-	Remote struct {
+	ID           int
+	Size         int64
+	ExpectedSize int64 `json:"expected_size"`
+	Local        tdSyncLocal
+	Remote       struct {
 		ID       string
 		UniqueID string `json:"unique_id"`
 	}
@@ -112,19 +114,21 @@ type telegramSyncJob struct {
 }
 
 type telegramSyncState struct {
-	accountID       int64
-	catalog         telegramCatalog
-	syncJob         *telegramSyncJob
-	syncQueue       []int64
-	serial          uint64
-	accountExtra    string
-	addExtra        string
-	addLabel        string
-	addID           int64
-	playExtra       string
-	playKey         string
-	playFileID      int
-	catalogReadOnly bool
+	accountID        int64
+	catalog          telegramCatalog
+	syncJob          *telegramSyncJob
+	syncQueue        []int64
+	serial           uint64
+	accountExtra     string
+	addExtra         string
+	addLabel         string
+	addID            int64
+	playExtra        string
+	playKey          string
+	playFileID       int
+	downloadOnly     bool
+	transferProgress telegramTransferProgress
+	catalogReadOnly  bool
 }
 
 func telegramTrackKey(chat, message int64) string {
@@ -751,30 +755,60 @@ func (a *app) telegramHandlePage(ev tdEvent) {
 // the exact indexed chat/message after reconnect. No media download starts
 // until playback asks for that track.
 func (a *app) telegramPlaybackPath(key string) (string, bool) {
+	return a.requestTelegramTransfer(key, false)
+}
+func (a *app) requestTelegramTransfer(key string, offline bool) (string, bool) {
 	t := &a.tg
 	record, exists := t.catalog.Records[key]
 	if !exists || t.accountID == 0 {
-		a.telegramPlaybackFail("Reconnect the Telegram account and refresh this source.")
+		if !offline {
+			a.pendingPlayback = nil
+		}
+		a.msg = "Reconnect the Telegram account and refresh this source."
 		return "", false
 	}
 	if path := a.telegramCachedPath(key); path != "" {
-		t.want, t.playExtra, t.playKey, t.playFileID = "", "", "", 0
 		return path, true
 	}
 	if !a.telegramCanRequest() {
-		a.telegramPlaybackFail("Reconnect Telegram to play this uncached track.")
+		if !offline {
+			a.pendingPlayback = nil
+		}
+		a.msg = "Reconnect Telegram to download this audio."
 		return "", false
 	}
 	if record.RemoteHTTP {
-		a.telegramPlaybackFail("This audio points to an external URL; Nada only plays Telegram files.")
+		if !offline {
+			a.pendingPlayback = nil
+		}
+		a.msg = "This audio points to an external URL; Nada only plays Telegram files."
 		return "", false
 	}
-	t.want, t.playKey = key, key
+	if t.want != "" {
+		if t.want == key {
+			// Keep the selected request and its exact tagged response;
+			// explicit Play upgrades offline caching to playback.
+			if !offline {
+				t.downloadOnly = false
+			}
+			return "", false
+		}
+		if offline {
+			a.msg = "Finish or cancel the current Telegram download first."
+			return "", false
+		}
+		// Explicit Play of another uncached source wins over offline cache.
+		intent := a.pendingPlayback
+		a.cancelTelegramTransfer()
+		a.pendingPlayback = intent
+	}
+	t.want, t.playKey, t.downloadOnly = key, key, offline
+	t.transferProgress = telegramTransferProgress{}
 	if id := t.files[key]; validTGFileID(id) {
 		a.telegramRequestDownload(id)
 	} else {
 		t.playExtra, t.playFileID = t.syncExtra("resolve"), 0
-		a.msg = "Resolving the indexed Telegram audio…"
+		a.msg = ""
 		t.client.request("getMessage", t.playExtra, object{"chat_id": record.ChatID, "message_id": record.MessageID})
 	}
 	return "", false
@@ -786,7 +820,9 @@ func (a *app) telegramRequestDownload(id int) {
 		return
 	}
 	t.playExtra, t.playFileID = t.syncExtra("download"), id
-	a.msg = "Downloading selected Telegram audio…"
+	t.client.progressFile.Store(int64(id))
+	t.transferProgress = telegramTransferProgress{total: t.catalog.Records[t.playKey].Size}
+	a.msg = ""
 	// Synchronous returns only on success, failure or cancellation; no
 	// partial file is ever treated as playable.
 	t.client.request("downloadFile", t.playExtra, object{
@@ -795,9 +831,10 @@ func (a *app) telegramRequestDownload(id int) {
 }
 
 func (a *app) telegramPlaybackFail(message string) {
-	a.pendingPlayback = nil
-	t := &a.tg
-	t.want, t.playExtra, t.playKey, t.playFileID = "", "", "", 0
+	if !a.tg.downloadOnly {
+		a.pendingPlayback = nil
+	}
+	a.resetTelegramTransfer()
 	a.msg = message
 }
 
@@ -828,9 +865,13 @@ func (a *app) telegramHandlePlayback(ev tdEvent) {
 			return
 		}
 		a.mergeTG()
-		a.telegramPersist()
-		if _, ready := a.telegramPlaybackPath(key); ready {
-			a.start(key)
+		persisted := a.telegramPersist()
+		if a.telegramCachedPath(key) != "" {
+			a.completeTelegramTransfer(key, persisted)
+		} else if id := t.files[key]; validTGFileID(id) {
+			a.telegramRequestDownload(id)
+		} else {
+			a.telegramPlaybackFail("Could not resolve the Telegram file identifier.")
 		}
 		return
 	}
@@ -847,10 +888,8 @@ func (a *app) telegramHandlePlayback(ev tdEvent) {
 		return
 	}
 	t.catalog.Records[key] = record
-	t.want, t.playExtra, t.playKey, t.playFileID = "", "", "", 0
-	a.telegramPersist()
-	a.msg = ""
-	a.start(key)
+	persisted := a.telegramPersist()
+	a.completeTelegramTransfer(key, persisted)
 }
 
 // Tagged extras separate account, source, page and playback requests from
@@ -952,10 +991,16 @@ func (s screen) telegramSources() {
 // resolve/download responses before TDLib can return their completion.
 func (a *app) cancelTelegramPlayback() {
 	a.pendingPlayback = nil
+	if !a.tg.downloadOnly {
+		a.cancelTelegramTransfer()
+	}
+}
+func (a *app) cancelTelegramTransfer() {
+	a.pendingPlayback = nil
 	t := &a.tg
 	id := t.playFileID
 	downloading := t.want != "" && t.want == t.playKey && validTGFileID(id)
-	t.want, t.playExtra, t.playKey, t.playFileID = "", "", "", 0
+	a.resetTelegramTransfer()
 	if downloading && t.client != nil {
 		t.client.request("cancelDownloadFile", t.syncExtra("cancel"), object{"file_id": id, "only_if_pending": false})
 	}

@@ -121,6 +121,9 @@ func (s screen) trackMenu(k string) {
 			run   func()
 		}
 		actions := []action{{"Play next", func() { s.playNext(k) }}, {"Add to queue", func() { s.appendQueue(k) }}, {"Edit metadata", func() { s.openMetadata(k) }}, {"Copy track name", func() { s.copyTrackTitle(k) }}}
+		if strings.HasPrefix(k, "tg:") && s.telegramCachedPath(k) == "" && s.tg.accountID != 0 && s.tg.want != k {
+			actions = append(actions, action{"Download for offline", func() { s.downloadTelegramOffline(k) }})
+		}
 		if _, ok := s.trackFile(k); ok {
 			actions = append(actions, action{"Show in folder", func() { s.revealTrack(k) }}, action{"Copy file path", func() { s.copyTrackPath(k) }})
 		}

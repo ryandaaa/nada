@@ -102,6 +102,7 @@ func (s screen) nowPlaying(width float32) {
 	ui.Scroll(c.Key("sleeve:" + s.Last)).Grow(1).Basis(0).Gap(16).Scrollbars(false).Label("Now playing content").Children(func() {
 		ui.Image(c, art).Size(width, width).Fit(ui.Cover).Radius(17).Cursor(ui.CursorPointer).Label("Fullscreen artwork").OnClick(func() { s.full(true) })
 		s.trackMetadata(t, s.Last)
+		s.telegramOfflineActions(s.Last)
 		s.waveform(s.Last)
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 			add := ui.Row(c).Height(44).Grow(1).Basis(0).Radius(22).Gap(8).Center().Background(s.ink).Label("Add to playlist").Cursor(ui.CursorPointer).Focusable().OnClick(func() { s.openPicker(s.Last) })
@@ -226,6 +227,7 @@ func (s screen) trackDetails(width float32) {
 	ui.Scroll(c.Key("detail:" + s.detailKey)).Grow(1).Basis(0).Gap(16).Scrollbars(false).Children(func() {
 		ui.Image(c, s.detailArt).Size(width, width).Fit(ui.Cover).Radius(17).Label("Track artwork")
 		s.trackMetadata(t, s.detailKey)
+		s.telegramOfflineActions(s.detailKey)
 		s.waveform(s.detailKey)
 		b := ui.Row(c.Key("detail-play")).Height(54).Radius(27).Center().Gap(10).Background(s.ink).Label("Play selected track").Cursor(ui.CursorPointer).Focusable().OnClick(s.playDetail)
 		if b.Hovered() {
