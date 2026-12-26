@@ -48,3 +48,11 @@
 - Off by default; incompatible files/modes fall back, including crossfade, EQ, ReplayGain, speed changes, repeat/shuffle and sleep. Runs longer than twelve tracks have a normal transition at the run boundary, and MP3/OGG/Telegram are not claimed gapless.
 - Exact PCM unit tests across three joins with real WAV/FLAC; native timed-null player tests of natural boundaries, seek, resume, queue edits, final-track replay, mode changes and fallback. 132 top-level tests passed, 11 optional/environment-dependent skipped. 14 targeted gapless race tests, Go vet, module verification and native build passed. Physical output device still requires verification.
 - Next: library health duplicate review, metadata sequence editing, and further usability/operational testing.
+
+
+## Milestone 26 · 0.3.14
+- Local metadata overrides now include album artist, disc number and track number. Single-track edits can clear fields (including numeric zero); bulk edits preserve individual track numbers, and blank fields do not overwrite. Album grouping/sequence updates immediately. Portable backup v1 additive schema, safe merges, and original media remains untouched.
+- On-demand Library health review: exact size+SHA-256 matches separated from possible artist/title matches; hard-link aliases distinguished, missing/unreadable/unstable files reported, no deletion or media modification. Local indexed files only, cancellable one-worker scan bounded to 50k files, 4 GiB read budget, 512 MiB individual candidate. Partial results labeled. Nothing is uploaded or retained as a hash database.
+- Native diagnostic page via Settings > Library, inspect tracks without autoplay, reveal paths, light/dark. Changing the library or metadata invalidates the snapshot; leaving mid-scan cancels it.
+- Full suite 140 top-level tests and 21 targeted race tests passed; Go vet, module verification and native build passed. Actual native headless screenshots. No package shipped.
+- Next: Telegram transfer progress/offline downloads with explicit scope, search improvements, and large-library performance work.

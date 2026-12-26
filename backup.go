@@ -168,12 +168,12 @@ func backupText(v string, max int, oneLine bool) bool {
 	return true
 }
 func validBackupMetadata(m metadataOverride) bool {
-	for _, v := range []*string{m.Title, m.Artist, m.Album, m.Genre} {
+	for _, v := range []*string{m.Title, m.Artist, m.Album, m.AlbumArtist, m.Genre} {
 		if v != nil && !backupText(*v, 1024, true) {
 			return false
 		}
 	}
-	return (m.Title == nil || strings.TrimSpace(*m.Title) != "") && (m.Year == nil || *m.Year >= 0 && *m.Year <= 9999) && (m.Art == "" || validBackupArt(m.Art))
+	return (m.Title == nil || strings.TrimSpace(*m.Title) != "") && (m.Year == nil || *m.Year >= 0 && *m.Year <= 9999) && (m.Disc == nil || *m.Disc >= 0 && *m.Disc <= 9999) && (m.Number == nil || *m.Number >= 0 && *m.Number <= 9999) && (m.Art == "" || validBackupArt(m.Art))
 }
 
 // Validate the complete schema and all asset hashes before a merge plan is
@@ -576,14 +576,21 @@ func mergedBackupMetadata(old, in metadataOverride) (metadataOverride, int) {
 	stringField(&out.Title, in.Title)
 	stringField(&out.Artist, in.Artist)
 	stringField(&out.Album, in.Album)
+	stringField(&out.AlbumArtist, in.AlbumArtist)
 	stringField(&out.Genre, in.Genre)
-	if in.Year != nil {
-		if out.Year == nil {
-			out.Year = in.Year
-		} else if *out.Year != *in.Year {
+	intField := func(dst **int, v *int) {
+		if v == nil {
+			return
+		}
+		if *dst == nil {
+			*dst = v
+		} else if **dst != *v {
 			conflicts++
 		}
 	}
+	intField(&out.Year, in.Year)
+	intField(&out.Disc, in.Disc)
+	intField(&out.Number, in.Number)
 	if in.Art != "" {
 		if out.Art == "" {
 			out.Art = in.Art
@@ -595,8 +602,9 @@ func mergedBackupMetadata(old, in metadataOverride) (metadataOverride, int) {
 }
 func equalBackupMetadata(a, b metadataOverride) bool {
 	same := func(a, b *string) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
-	return same(a.Title, b.Title) && same(a.Artist, b.Artist) && same(a.Album, b.Album) && same(a.Genre, b.Genre) &&
-		(a.Year == nil && b.Year == nil || a.Year != nil && b.Year != nil && *a.Year == *b.Year) && a.Art == b.Art
+	sameInt := func(a, b *int) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
+	return same(a.AlbumArtist, b.AlbumArtist) && sameInt(a.Disc, b.Disc) && sameInt(a.Number, b.Number) && same(a.Title, b.Title) && same(a.Artist, b.Artist) && same(a.Album, b.Album) && same(a.Genre, b.Genre) &&
+		sameInt(a.Year, b.Year) && a.Art == b.Art
 }
 func (a *app) planBackupMerge(b nadaBackup) (backupMerge, error) {
 	var p backupMerge
@@ -826,6 +834,7 @@ func (a *app) commitBackupMerge(p backupMerge) error {
 			a.refreshMetadataArt(k)
 		}
 	}
+	a.invalidateHealth()
 	a.invalidateCollections()
 	if a.panel == "Track details" && slices.Contains(p.editedKeys, a.detailKey) {
 		a.inspectTrack(a.detailKey)

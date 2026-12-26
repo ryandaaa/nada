@@ -83,6 +83,9 @@ func withinRoot(root, path string) bool {
 	return e == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 func (a *app) applyOpenedFiles(result openedFiles, play bool) {
+	if len(result.keys) > 0 {
+		a.invalidateHealth()
+	}
 	if a.explicitTracks == nil {
 		a.explicitTracks = map[string]track{}
 	}

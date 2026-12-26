@@ -22,12 +22,15 @@ import (
 // Each non-nil field replaces the corresponding original library tag.
 // Metadata overrides are private local state: Nada never rewrites audio files.
 type metadataOverride struct {
-	Title  *string `json:"title,omitempty"`
-	Artist *string `json:"artist,omitempty"`
-	Album  *string `json:"album,omitempty"`
-	Genre  *string `json:"genre,omitempty"`
-	Year   *int    `json:"year,omitempty"`
-	Art    string  `json:"art,omitempty"` // validated, content-addressed filename in config
+	AlbumArtist *string `json:"albumArtist,omitempty"`
+	Disc        *int    `json:"disc,omitempty"`
+	Number      *int    `json:"number,omitempty"`
+	Title       *string `json:"title,omitempty"`
+	Artist      *string `json:"artist,omitempty"`
+	Album       *string `json:"album,omitempty"`
+	Genre       *string `json:"genre,omitempty"`
+	Year        *int    `json:"year,omitempty"`
+	Art         string  `json:"art,omitempty"` // validated, content-addressed filename in config
 }
 
 func (m metadataOverride) apply(t track) track {
@@ -39,6 +42,15 @@ func (m metadataOverride) apply(t track) track {
 	}
 	if m.Album != nil {
 		t.Album = *m.Album
+	}
+	if m.AlbumArtist != nil {
+		t.AlbumArtist = *m.AlbumArtist
+	}
+	if m.Disc != nil {
+		t.Disc = *m.Disc
+	}
+	if m.Number != nil {
+		t.Number = *m.Number
 	}
 	if m.Genre != nil {
 		t.Genre = *m.Genre
@@ -55,12 +67,12 @@ type metadataEditorState struct {
 }
 
 type metadataDraft struct {
-	keys                              []string
-	title, artist, album, genre, year string
-	art                               []byte // only until the edit is saved
-	preview                           ui.ImageSource
-	removeArt                         bool
-	message                           string
+	keys                                                         []string
+	title, artist, album, albumArtist, genre, year, disc, number string
+	art                                                          []byte // only until the edit is saved
+	preview                                                      ui.ImageSource
+	removeArt                                                    bool
+	message                                                      string
 }
 
 // Call on freshly scanned raw local tracks, before assigning Telegram tracks.
@@ -107,7 +119,13 @@ func (a *app) openMetadata(k string) {
 	if len(d.keys) == 1 {
 		k = d.keys[0]
 		t := a.songs[k]
-		d.title, d.artist, d.album, d.genre = t.Title, t.Artist, t.Album, t.Genre
+		d.title, d.artist, d.album, d.albumArtist, d.genre = t.Title, t.Artist, t.Album, t.AlbumArtist, t.Genre
+		if t.Disc > 0 {
+			d.disc = strconv.Itoa(t.Disc)
+		}
+		if t.Number > 0 {
+			d.number = strconv.Itoa(t.Number)
+		}
 		if t.Year != 0 {
 			d.year = strconv.Itoa(t.Year)
 		}
@@ -250,7 +268,7 @@ func metadataYear(value, original int) *int {
 	return &value
 }
 func metadataEmpty(m metadataOverride) bool {
-	return m.Title == nil && m.Artist == nil && m.Album == nil && m.Genre == nil && m.Year == nil && m.Art == ""
+	return m.Title == nil && m.Artist == nil && m.Album == nil && m.Genre == nil && m.Year == nil && m.AlbumArtist == nil && m.Disc == nil && m.Number == nil && m.Art == ""
 }
 
 // Save only after validating the entire edit. In bulk mode empty fields are
@@ -264,11 +282,11 @@ func (a *app) commitMetadata() error {
 		return errors.New("Nada’s local settings folder is unavailable.")
 	}
 	bulk := len(d.keys) > 1
-	title, artist, album, genre, year := strings.TrimSpace(d.title), strings.TrimSpace(d.artist), strings.TrimSpace(d.album), strings.TrimSpace(d.genre), strings.TrimSpace(d.year)
+	title, artist, album, albumArtist, genre, year, disc, number := strings.TrimSpace(d.title), strings.TrimSpace(d.artist), strings.TrimSpace(d.album), strings.TrimSpace(d.albumArtist), strings.TrimSpace(d.genre), strings.TrimSpace(d.year), strings.TrimSpace(d.disc), strings.TrimSpace(d.number)
 	if !bulk && title == "" {
 		return errors.New("A title is required.")
 	}
-	for _, v := range []string{title, artist, album, genre} {
+	for _, v := range []string{title, artist, album, albumArtist, genre} {
 		if len(v) > 1024 {
 			return errors.New("Each text field must be at most 1024 bytes.")
 		}
@@ -279,6 +297,27 @@ func (a *app) commitMetadata() error {
 		y, err = strconv.Atoi(year)
 		if err != nil || y < 1 || y > 9999 {
 			return errors.New("Year must be between 1 and 9999, or blank.")
+		}
+	}
+	parseNumber := func(value, label string) (int, error) {
+		if value == "" {
+			return 0, nil
+		}
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 1 || n > 9999 {
+			return 0, fmt.Errorf("%s must be between 1 and 9999, or blank.", label)
+		}
+		return n, nil
+	}
+	disk, err := parseNumber(disc, "Disc number")
+	if err != nil {
+		return err
+	}
+	n := 0
+	if !bulk {
+		n, err = parseNumber(number, "Track number")
+		if err != nil {
+			return err
 		}
 	}
 	for _, k := range d.keys {
@@ -309,6 +348,16 @@ func (a *app) commitMetadata() error {
 		}
 		if !bulk || album != "" {
 			m.Album = metadataString(album, original.Album)
+		}
+		if !bulk || albumArtist != "" {
+			m.AlbumArtist = metadataString(albumArtist, original.AlbumArtist)
+		}
+		if !bulk || disc != "" {
+			m.Disc = metadataYear(disk, original.Disc)
+		}
+		// Track sequence is intentionally single-track only.
+		if !bulk {
+			m.Number = metadataYear(n, original.Number)
 		}
 		if !bulk || genre != "" {
 			m.Genre = metadataString(genre, original.Genre)
@@ -350,6 +399,7 @@ func (a *app) persistMetadata(next map[string]metadataOverride, keys []string) e
 		return err
 	}
 	a.msg = oldMessage
+	a.invalidateHealth()
 	for _, k := range keys {
 		if _, ok := a.songs[k]; !ok {
 			continue
@@ -443,10 +493,20 @@ func (s screen) metadataEditor() {
 		if bulk {
 			ui.Text(c, "Leave fields blank to keep existing values.").Font("Onest").FontSize(12).TextColor(s.mut)
 		}
-		field := func(key string, value *string) {
-			ui.Column(c.Key("field:" + key)).Gap(5).Children(func() {
+		field := func(key string, value *string, compact ...bool) {
+			col := ui.Column(c.Key("field:" + key)).Gap(5)
+			if len(compact) > 0 && compact[0] {
+				col.Grow(1).Basis(0)
+			}
+			col.Children(func() {
 				s.text(key).TextColor(s.mut).FontSize(12)
-				ui.TextInput(c, value).Label("Track "+strings.ToLower(key)).Placeholder(key).Font("Onest").Background(s.soft).TextColor(s.ink).BorderWidth(0).Radius(11).Padding(10, 12).Height(40)
+				label := "Track " + strings.ToLower(key)
+				if key == "Disc no." {
+					label = "Disc number"
+				} else if key == "Track no." {
+					label = "Track number"
+				}
+				ui.TextInput(c, value).Label(label).Placeholder(key).Font("Onest").Background(s.soft).TextColor(s.ink).BorderWidth(0).Radius(11).Padding(10, 12).Height(40)
 			})
 		}
 		if !bulk {
@@ -454,8 +514,15 @@ func (s screen) metadataEditor() {
 		}
 		field("Artist", &d.artist)
 		field("Album", &d.album)
+		field("Album artist", &d.albumArtist)
 		field("Genre", &d.genre)
-		field("Year", &d.year)
+		ui.Row(c).Gap(10).Children(func() {
+			field("Year", &d.year, true)
+			field("Disc no.", &d.disc, true)
+			if !bulk {
+				field("Track no.", &d.number, true)
+			}
+		})
 		if d.message != "" {
 			ui.Text(c, d.message).Font("Onest").FontSize(13).TextColor(s.ink)
 		}

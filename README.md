@@ -6,7 +6,7 @@ Native desktop player built with Go and MyGo. Onest is embedded. The sidebar wor
 
 ## Debian 13 amd64
 
-For a downloaded package, run `sudo apt install ./nada_0.3.13_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. The optional folder watcher indexes changes automatically; Refresh forces a fresh metadata scan. An unchanged library can reuse its private metadata index at startup.
+For a downloaded package, run `sudo apt install ./nada_0.3.14_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. The optional folder watcher indexes changes automatically; Refresh forces a fresh metadata scan. An unchanged library can reuse its private metadata index at startup.
 
 If building from a checkout, install Go 1.27.3 or later and run
 
@@ -28,6 +28,7 @@ Run `sh packaging/debian.sh` on Debian to build the package in dist. The Linux d
 
 
 - Mature queue: repeat Off/All/One, persisted shuffle permutation without repeats within a cycle, original queue order retained on unshuffle, reorder only upcoming tracks, clear and undo without losing later additions. Off stops after the final track. Previous restarts the current track after three seconds.
+- On-demand Library health review: bounded SHA-256 and size checks distinguish exact duplicate files from possible artist/title matches; no deletion or media modification.
 - Experimental opt-in gapless lossless playback: 2–12 compatible local WAV/FLAC tracks, one continuous decoded PCM timeline at 1×. Track-relative seek, history and queue edits remain independent; incompatible formats, DSP, shuffle/repeat and sleep timers use normal transitions. Physical audio output not yet verified.
 - Experimental crossfade (Off by default, 2–10 seconds) overlaps two actual streams with complementary gains and promotes the already playing next track. Only local or cached, sufficiently long tracks at 1×, repeat/shuffle/sleep off; normal transitions otherwise. Not sample-exact gapless.
 - Optional real decoded waveform in the Now Playing/Track details panel. Expand on demand; local/cached audio only, bounded analysis and cache. Seek the current track or preview another without playback.
@@ -44,7 +45,7 @@ Run `sh packaging/debian.sh` on Debian to build the package in dist. The Linux d
 
 - The music folder is checked every five seconds by a single incremental scanner; unchanged files are not decoded again. Manual Refresh re-reads metadata. Disable automatic watching in Settings. An inaccessible folder retains the last valid index.
 - Home has local smart playlists: Recently added (first indexed), Most played (playback starts since this version), Never played and Recently played. No listening analytics leave Nada.
-- Edit title, artist, album, genre, year and artwork in the Track details panel. Multi-select to apply shared fields. Overrides are saved only in the local Nada config; original audio and images are untouched. Reset restores original tags.
+- Edit title, artist, album, album artist, disc number, track number, genre, year and artwork in the Track details panel. Multi-select to apply shared fields. Overrides are saved only in the local Nada config; original audio and images are untouched. Reset restores original tags.
 - Playback settings support ReplayGain Track or Album (tag-based, with peak cap; no automatic analysis). Missing tags remain unchanged. Sleep timer has minute presets or end-of-track; hover over the seek bar for a timestamp. Undo is available after removing a track from a playlist or queue. Saved queue clearing, seek position and volume survive restart.
 
  

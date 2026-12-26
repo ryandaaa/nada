@@ -51,8 +51,9 @@ func backupSourceFixture(t *testing.T) (*app, string, string, nadaBackup, backup
 	a.Likes = map[string]bool{k1: true, "tg:private-account-id": true}
 	a.paths = append(a.paths, "tg:private-account-id")
 	a.songs["tg:private-account-id"] = track{Title: "Private Telegram item"}
-	title, artist := "Edited title", "Imported artist"
-	a.MetadataOverrides = map[string]metadataOverride{k1: {Title: &title, Artist: &artist, Art: art}, "tg:private-account-id": {Title: &title}}
+	title, artist, albumArtist := "Edited title", "Imported artist", "Compilation"
+	disc, number := 2, 17
+	a.MetadataOverrides = map[string]metadataOverride{k1: {Title: &title, Artist: &artist, AlbumArtist: &albumArtist, Disc: &disc, Number: &number, Art: art}, "tg:private-account-id": {Title: &title}}
 	a.setOriginalTrack(k1, a.originalTrack(k1))
 	lyric := []byte("[00:01.00]Synthetic test line\n")
 	id := backupAssetName(lyric, ".lrc")
@@ -109,7 +110,8 @@ func TestBackupPortableRoundTripAndNonDestructiveMerge(t *testing.T) {
 	dst.Descriptions = map[string]string{"Evening": "Keep my original playlist."}
 	dst.Likes = map[string]bool{two: true}
 	localArtist := "Keep current artist"
-	dst.MetadataOverrides = map[string]metadataOverride{one: {Artist: &localArtist}}
+	localDisc := 3
+	dst.MetadataOverrides = map[string]metadataOverride{one: {Artist: &localArtist, Disc: &localDisc}}
 	dst.setOriginalTrack(one, dst.originalTrack(one))
 	dst.LyricOffsets = map[string]int{one: 500}
 	dst.Last = two
@@ -131,7 +133,7 @@ func TestBackupPortableRoundTripAndNonDestructiveMerge(t *testing.T) {
 	if len(dst.Lists) != 2 || dst.Lists[0].Name != "Evening" || dst.Lists[1].Name != "Evening (Imported)" || !slices.Equal(dst.Lists[1].Songs, []string{one, two}) || dst.Descriptions["Evening"] != "Keep my original playlist." || dst.Descriptions["Evening (Imported)"] != "An illustrative local playlist." {
 		t.Fatalf("playlist merge: %+v %+v", dst.Lists, dst.Descriptions)
 	}
-	if !dst.Likes[one] || !dst.Likes[two] || dst.songs[one].Artist != localArtist || dst.songs[one].Title != "Edited title" || dst.LyricOffsets[one] != 500 || dst.Last != two || !slices.Equal(dst.Queue, []string{two}) {
+	if !dst.Likes[one] || !dst.Likes[two] || dst.songs[one].Artist != localArtist || dst.songs[one].Title != "Edited title" || dst.songs[one].AlbumArtist != "Compilation" || dst.songs[one].Disc != 3 || dst.songs[one].Number != 17 || dst.LyricOffsets[one] != 500 || dst.Last != two || !slices.Equal(dst.Queue, []string{two}) {
 		t.Fatal("merge overwrote existing state")
 	}
 	if image, _ := dst.metadataArt(one); image == nil {
@@ -159,7 +161,7 @@ func TestBackupPortableRoundTripAndNonDestructiveMerge(t *testing.T) {
 	reopened.songs[one] = dst.originalTrack(one)
 	reopened.songs[two] = dst.originalTrack(two)
 	reopened.applyMetadataOverrides()
-	if reopened.songs[one].Title != "Edited title" || len(reopened.Lists) != 2 || !reopened.Likes[one] {
+	if reopened.songs[one].Title != "Edited title" || reopened.songs[one].AlbumArtist != "Compilation" || reopened.songs[one].Disc != 3 || reopened.songs[one].Number != 17 || len(reopened.Lists) != 2 || !reopened.Likes[one] {
 		t.Fatal("merged state not persisted")
 	}
 	again, e := reopened.planBackupMerge(b)
@@ -321,5 +323,25 @@ func TestBackupPreferencesNative(t *testing.T) {
 			}
 			snapshot(t, tt, filepath.Join(dir, "23-Backup-"+mode+".png"))
 		}
+	}
+}
+
+func TestBackupMetadataSequenceValidation(t *testing.T) {
+	zero, bad, negative := 0, 10000, -1
+	for _, m := range []metadataOverride{{Disc: &bad}, {Number: &bad}, {Disc: &negative}, {Number: &negative}} {
+		if validBackupMetadata(m) {
+			t.Fatal("invalid sequence accepted", m)
+		}
+	}
+	if !validBackupMetadata(metadataOverride{Disc: &zero, Number: &zero}) {
+		t.Fatal("clears not portable")
+	}
+	oldDisc := 1
+	albumArtist := "Compilation"
+	old := metadataOverride{Disc: &oldDisc, Number: &zero}
+	in := metadataOverride{Disc: &zero, Number: &zero, AlbumArtist: &albumArtist}
+	merged, n := mergedBackupMetadata(old, in)
+	if n != 1 || *merged.Disc != 1 || *merged.Number != 0 || *merged.AlbumArtist != albumArtist || equalBackupMetadata(old, merged) {
+		t.Fatal("sequence merge not conservative", merged, n)
 	}
 }

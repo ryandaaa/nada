@@ -62,6 +62,7 @@ type settings struct {
 	Position                    time.Duration
 }
 type app struct {
+	libraryHealthState
 	artworkLoader
 	stateStore stateStore
 	audioEQ    *equalizerControl
@@ -201,6 +202,7 @@ func (a *app) refresh() {
 func (a *app) reload()     { a.reloadWithCache(false) }
 func (a *app) coldReload() { a.reloadWithCache(true) }
 func (a *app) reloadWithCache(cold bool) {
+	a.invalidateHealth()
 	a.detachGapless()
 	a.cancelCrossfade()
 	a.generation++
@@ -229,6 +231,9 @@ func (a *app) applyWatchResult(result libraryWatchResult) {
 		return slices.Contains(result.updated, k) || slices.Contains(result.removed, k)
 	}) {
 		a.detachGapless()
+	}
+	if result.changed() {
+		a.invalidateHealth()
 	}
 	a.invalidateWaveformTracks(result.updated, result.removed)
 	a.paths = result.paths
@@ -333,6 +338,9 @@ func (a *app) filter() []string {
 	return out
 }
 func (a *app) nav(page string) {
+	if page != libraryHealthPage {
+		a.cancelHealthScan()
+	}
 	if a.immersive {
 		a.full(false)
 	}

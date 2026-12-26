@@ -93,6 +93,7 @@ func main() {
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
+	a.cancelHealthScan()
 	a.watcher.close()
 	a.save()
 }

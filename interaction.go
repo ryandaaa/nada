@@ -55,6 +55,10 @@ func (a *app) resetPage() {
 	a.anchor = 0
 }
 func (a *app) prepare(c *ui.Context) {
+	a.pollHealthScan()
+	if a.healthJob != nil {
+		c.After(150 * time.Millisecond)
+	}
 	a.mods = c.Modifiers()
 	a.waveformScope()
 	a.crossfadeWatch()
@@ -234,6 +238,10 @@ func (s screen) librarySettingsPage() {
 	s.text("New or changed audio is indexed automatically. Cached metadata speeds up startup; Refresh re-reads tags. Original files are unchanged.").FontSize(12).TextColor(s.mut)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() { s.text("Playlist portability").Grow(1); s.action("Import M3U", s.importM3U) })
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() { s.text("Telegram library").Grow(1); s.action("Manage Telegram", func() { s.nav("Telegram") }) })
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		s.text("Duplicate review").Grow(1)
+		s.action("Library health", func() { s.nav(libraryHealthPage) })
+	})
 	s.backupPreferences()
 }
 func (s screen) privacySettingsPage() {
