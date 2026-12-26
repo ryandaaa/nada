@@ -84,7 +84,7 @@ func (s screen) footer() {
 	if s.immersive {
 		bar.Padding(0, 22, 0, 6)
 	} else {
-		bar.Margin(14, -14, 0, -14).Background(s.paper).Radius(23, 23, 0, 0).Padding(0, 22)
+		bar.Margin(panelGap, -panelGap, 0, -14).Background(s.paper).Radius(23, 23, 0, 0).Padding(0, 22)
 	}
 	bar.AlignItems(ui.Center).Gap(16).Children(func() {
 		ui.Row(c).Grow(1).Basis(0).Gap(12).AlignItems(ui.Center).Children(func() {

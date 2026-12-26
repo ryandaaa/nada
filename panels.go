@@ -21,9 +21,9 @@ type drawerState struct {
 func (s screen) workspace() {
 	c := s.c
 	w, _ := c.Size()
-	avail := w - 238
+	avail := w - 210 - 14 - panelGap
 	if s.Slim || s.compact {
-		avail = w - 86
+		avail = w - 58 - 14 - panelGap
 	}
 	wrap := ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Stretch).Clip()
 	pct := wrap.Animate("drawer", flag(s.panel != ""), 185*time.Millisecond)
@@ -31,7 +31,7 @@ func (s screen) workspace() {
 	if size == 0 {
 		size = 342
 	}
-	size = min(max(296, size), min(500, avail-6))
+	size = min(max(296, size), min(500, avail-panelGap))
 	dock := avail-size > 665
 	s.contentW = avail
 	if dock {
@@ -47,7 +47,7 @@ func (s screen) workspace() {
 			host.Absolute().Right(0).Top(0).HeightPercent(100)
 		}
 		host.Children(func() {
-			grip := ui.Column(c).Width(6).Cursor(ui.CursorResizeEW)
+			grip := ui.Column(c).Width(panelGap).Cursor(ui.CursorResizeEW)
 			if dx, _, ok := grip.Dragged(); ok {
 				s.PanelWidth = max(296, min(500, size-dx))
 				s.resizing = true
@@ -59,7 +59,7 @@ func (s screen) workspace() {
 				s.PanelWidth = 342
 				s.save()
 			}
-			box := ui.Column(c).Width(size - 6).Shrink(0).Background(s.paper).Radius(23).Padding(20).Gap(14)
+			box := ui.Column(c).Label("Right surface").Width(size - panelGap).Shrink(0).Background(s.paper).Radius(23).Padding(20).Gap(14)
 			if !dock {
 				box.Shadow(-2, 2, 12, 0, ui.RGBA(0, 0, 0, .16))
 			}
@@ -74,7 +74,7 @@ func (s screen) workspace() {
 				case "Lyrics":
 					s.lyricView()
 				default:
-					s.nowPlaying(size - 46)
+					s.nowPlaying(size - panelGap - 40)
 				}
 			})
 		})

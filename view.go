@@ -17,6 +17,8 @@ func init() {
 	}
 }
 
+const panelGap = 6
+
 type screen struct {
 	*app
 	c                              *ui.Context
@@ -51,7 +53,7 @@ func (a *app) view(c *ui.Context) {
 		s.stage()
 		return
 	}
-	ui.Column(c).Fill().Background(s.bg).Padding(0, 14, 0, 14).Children(func() {
+	ui.Column(c).Fill().Background(s.bg).Padding(0, panelGap, 0, 14).Children(func() {
 		ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Stretch).Children(func() { s.sidebar(); s.workspace() })
 		s.footer()
 	})
@@ -86,7 +88,7 @@ func (s screen) sidebar() {
 	if slim {
 		w = 58
 	}
-	ui.Column(c).Width(w).Padding(20, 14, 0, 0).Children(func() {
+	ui.Column(c).Width(w).Padding(10, 14, 0, 0).Children(func() {
 		ui.Row(c).Height(45).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 			if !slim {
 				ui.Image(c, wordmark).Size(78, 27).Margin(0, 0, 0, 9).TextColor(s.ink).Label("Nada")
@@ -98,7 +100,7 @@ func (s screen) sidebar() {
 				ui.Image(c, monogram).Size(24, 23).TextColor(s.ink).Label("Nada")
 			}
 		})
-		ui.Column(c).Height(22)
+		ui.Column(c).Height(14)
 		for _, v := range []string{"Home", "Search", "Library", "Liked Songs"} {
 			label := v
 			if slim {

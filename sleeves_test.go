@@ -48,7 +48,7 @@ func TestSlimLayout(t *testing.T) {
 		x := r.X + r.W/2
 		delta := x - 36
 		if label == "Theme" {
-			delta = 1280 - 14 - x - r.Y - r.H/2
+			delta = 1280 - 6 - x - r.Y - r.H/2
 		}
 		if math.Abs(float64(delta)) > 1 {
 			t.Errorf("%s %v offset %v", label, r, delta)
