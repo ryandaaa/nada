@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -71,6 +72,12 @@ func (a *app) shortcutActions(c *ui.Context) {
 	}
 	ctrl := func(mods ui.Modifiers, key ui.Key) bool {
 		return c.Shortcut(ui.Ctrl|mods, key) || c.Shortcut(ui.Cmd|mods, key)
+	}
+	if ctrl(0, ui.KeyQ) && !c.ShortcutRepeated() {
+		if a.win != nil {
+			mygo.App.Quit()
+		}
+		return
 	}
 	if ctrl(ui.Shift, ui.KeyM) && !c.ShortcutRepeated() {
 		a.toggleMini()

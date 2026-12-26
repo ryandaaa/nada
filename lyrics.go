@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -81,21 +80,12 @@ func parseLyrics(data []byte, timed bool) lyricDocument {
 	return doc
 }
 func readLyricsFile(path string) ([]byte, error) {
-	f, e := os.Open(path)
-	if e != nil {
-		return nil, e
+	data, err := readBoundedRegularFile(path, maxLyricBytes)
+	if err != nil {
+		return nil, fmt.Errorf("Choose a regular LRC or TXT file up to 1 MB: %w", err)
 	}
-	defer f.Close()
-	st, e := f.Stat()
-	if e != nil || !st.Mode().IsRegular() || st.Size() > maxLyricBytes {
-		return nil, errors.New("Choose a regular LRC or TXT file up to 1 MB.")
-	}
-	data, e := io.ReadAll(io.LimitReader(f, maxLyricBytes+1))
-	if e != nil {
-		return nil, e
-	}
-	if len(data) > maxLyricBytes || !utf8.Valid(data) {
-		return nil, errors.New("Lyrics must be UTF-8 and at most 1 MB.")
+	if !utf8.Valid(data) {
+		return nil, errors.New("Lyrics must be UTF-8.")
 	}
 	return data, nil
 }

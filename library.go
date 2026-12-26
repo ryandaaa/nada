@@ -111,7 +111,7 @@ type app struct {
 	player                             *audio.Player
 	file                               *os.File
 	playerSource                       os.FileInfo // identity captured from the actual stream descriptor
-	images                             map[string]ui.ImageSource
+	playlistCovers                     playlistCoverCache
 	generation                         int
 	watcher                            *libraryWatcher
 	explicitTracks                     map[string]track
@@ -126,7 +126,7 @@ type app struct {
 }
 
 func newApp(dir string) *app {
-	a := &app{dir: dir, page: "Home", images: map[string]ui.ImageSource{}, songs: map[string]track{}}
+	a := &app{dir: dir, page: "Home", songs: map[string]track{}}
 	a.Volume = .72
 	a.NoOnlineArt = true
 	a.settings, a.stateStore = loadStateStore(dir, a.settings)

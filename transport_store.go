@@ -32,21 +32,38 @@ func (t transportCheckpoint) valid() bool {
 }
 
 func safeStateFile(path string, maxSize int64) (*os.File, error) {
-	st, err := os.Lstat(path)
+	// Hold the parent while opening and comparing identities. On Windows
+	// Root.Lstat obtains handle-derived file identity rather than a lazy
+	// pathname identity. Unix uses nonblocking opens to avoid FIFO races.
+	root, err := os.OpenRoot(filepath.Dir(path))
 	if err != nil {
 		return nil, err
 	}
-	if !st.Mode().IsRegular() || st.Size() > maxSize {
-		return nil, errors.New("unsafe state file")
+	defer root.Close()
+	name := filepath.Base(path)
+	st, err := root.Lstat(name)
+	if err != nil {
+		return nil, err
 	}
-	f, err := os.Open(path)
+	if !st.Mode().IsRegular() || st.Size() < 0 {
+		return nil, errBoundedFileNotRegular
+	}
+	if st.Size() > maxSize {
+		return nil, errBoundedFileTooLarge
+	}
+	f, err := openBoundedRegularFile(root, name)
 	if err != nil {
 		return nil, err
 	}
 	actual, err := f.Stat()
-	if err != nil || !os.SameFile(st, actual) || !actual.Mode().IsRegular() || actual.Size() > maxSize {
+	current, currentErr := root.Lstat(name)
+	if err != nil || currentErr != nil || !sameTrackFile(st, actual) || !sameTrackFile(actual, current) || !actual.Mode().IsRegular() {
 		f.Close()
-		return nil, errors.New("state file changed or is unsafe")
+		return nil, errBoundedFileChanged
+	}
+	if actual.Size() > maxSize {
+		f.Close()
+		return nil, errBoundedFileTooLarge
 	}
 	return f, nil
 }

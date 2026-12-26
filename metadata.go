@@ -8,7 +8,6 @@ import (
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
-	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -170,20 +169,12 @@ func (a *app) finishMetadata() {
 const maxMetadataArtwork = 12 << 20
 
 func readMetadataArtwork(path string) ([]byte, error) {
-	f, err := os.Open(path)
+	data, err := readBoundedRegularFile(path, maxMetadataArtwork)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("Choose a regular image file up to 12 MB: %w", err)
 	}
-	defer f.Close()
-	if stat, e := f.Stat(); e != nil || !stat.Mode().IsRegular() {
-		return nil, errors.New("Choose a regular image file.")
-	}
-	data, err := io.ReadAll(io.LimitReader(f, maxMetadataArtwork+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(data) == 0 || len(data) > maxMetadataArtwork {
-		return nil, errors.New("Artwork must be at most 12 MB.")
+	if len(data) == 0 {
+		return nil, errors.New("Choose a nonempty image file.")
 	}
 	return data, nil
 }

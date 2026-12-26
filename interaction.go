@@ -276,7 +276,7 @@ func (s screen) privacySettingsPage() {
 func (s screen) shortcutSettingsPage() {
 	c := s.c
 	s.head("Keyboard shortcuts")
-	for _, row := range [][2]string{{"Command palette", "Ctrl K"}, {"Search music", "Ctrl F"}, {"Play/pause", "Space / Ctrl Space"}, {"Next / previous track", "Ctrl Shift → / ←"}, {"Seek 10 seconds", "Alt → / ←"}, {"Volume", "Ctrl ↑ / ↓"}, {"Mute / unmute", "Ctrl M"}, {"Queue", "Ctrl J"}, {"Now Playing", "Ctrl L"}, {"Settings", "Ctrl ,"}, {"Immersive mode", "F11"}, {"Mini player", "Ctrl Shift M"}, {"Undo removal", "Ctrl Z"}} {
+	for _, row := range [][2]string{{"Command palette", "Ctrl K"}, {"Search music", "Ctrl F"}, {"Play/pause", "Space / Ctrl Space"}, {"Next / previous track", "Ctrl Shift → / ←"}, {"Seek 10 seconds", "Alt → / ←"}, {"Volume", "Ctrl ↑ / ↓"}, {"Mute / unmute", "Ctrl M"}, {"Queue", "Ctrl J"}, {"Now Playing", "Ctrl L"}, {"Settings", "Ctrl ,"}, {"Immersive mode", "F11"}, {"Mini player", "Ctrl Shift M"}, {"Quit", "Ctrl Q"}, {"Undo removal", "Ctrl Z"}} {
 		ui.Row(c).Height(34).AlignItems(ui.Center).Gap(12).Children(func() { s.text(row[0]).Grow(1); s.text(row[1]).TextColor(s.mut).FontSize(13) })
 	}
 }

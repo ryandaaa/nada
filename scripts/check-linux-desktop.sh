@@ -72,7 +72,7 @@ echo "Mini player geometry ${width}×${height}"
 xdotool key --clearmodifiers ctrl+shift+m
 if ! wait_size normal; then cat "$WORK/nada.log" >&2; echo 'Normal geometry not restored' >&2; exit 1; fi
 echo "Restored geometry ${width}×${height}"
-xdotool key --clearmodifiers alt+F4
+xdotool key --clearmodifiers ctrl+q
 i=0
 while kill -0 "$app" 2>/dev/null && [ "$i" -lt 80 ]; do i=$((i+1)); sleep .15; done
 if kill -0 "$app" 2>/dev/null; then

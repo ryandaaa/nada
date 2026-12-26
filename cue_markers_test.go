@@ -325,6 +325,22 @@ func replaceCuePathSameMetadata(t *testing.T, k string) {
 	}
 }
 
+// MyGo intentionally renders a 5 ms gain ramp after Pause and reports
+// audible (rather than queued) position. Drain that ramp before seeking;
+// otherwise it can advance the new seek target by 5 ms under a busy mixer.
+// Assert the settled position before and after the guard, not approximate
+// equality with a marker located seconds earlier.
+func settleCueIdentityPause(t *testing.T, p *audio.Player) {
+	t.Helper()
+	if p.Playing() {
+		t.Fatal("fixture did not pause")
+	}
+	time.Sleep(300 * time.Millisecond)
+	if p.Playing() {
+		t.Fatal("fixture resumed during pause")
+	}
+}
+
 func TestCueIdentityNormalActiveStream(t *testing.T) {
 	a, k, d := cueFixture(t)
 	defer a.close()
@@ -332,6 +348,7 @@ func TestCueIdentityNormalActiveStream(t *testing.T) {
 		t.Fatal("production start did not capture source", a.msg)
 	}
 	a.toggle() // pause
+	settleCueIdentityPause(t, a.player)
 	a.seekTo(time.Second)
 	if e := a.addCueMarker(k, d); e != nil {
 		t.Fatal(e)
@@ -339,9 +356,12 @@ func TestCueIdentityNormalActiveStream(t *testing.T) {
 	a.seekTo(3 * time.Second)
 	p := a.player
 	position := a.trackPosition()
+	if position != 3*time.Second || p.Playing() {
+		t.Fatalf("fixture seek did not settle: %v, playing=%v", position, p.Playing())
+	}
 	replaceCuePathSameMetadata(t, k)
-	if e := a.seekCueMarker(k, 1, d); e == nil || a.player != p || a.trackPosition() != position {
-		t.Fatal("replaced active path accepted for seek", e)
+	if e := a.seekCueMarker(k, 1, d); e == nil || a.player != p || p.Playing() || a.trackPosition() != position {
+		t.Fatalf("replaced active path accepted for seek: err=%v samePlayer=%v paused=%v before=%v after=%v", e, a.player == p, !p.Playing(), position, a.trackPosition())
 	}
 	if e := a.addCueMarker(k, d); e == nil || len(a.CueMarkers[k].Markers) != 1 {
 		t.Fatal("replaced active path accepted for marker", e)
@@ -359,6 +379,7 @@ func TestCueIdentityGaplessCurrentSegmentAndDetach(t *testing.T) {
 	}
 	p := a.player
 	a.toggle()
+	settleCueIdentityPause(t, p)
 	p.Seek(a.gapless.decoder.SegmentStart(1) + time.Second)
 	a.syncGapless()
 	k := keys[1]
@@ -371,9 +392,12 @@ func TestCueIdentityGaplessCurrentSegmentAndDetach(t *testing.T) {
 	}
 	a.seekTo(3 * time.Second)
 	position := a.trackPosition()
+	if position != 3*time.Second || p.Playing() {
+		t.Fatalf("fixture seek did not settle: %v, playing=%v", position, p.Playing())
+	}
 	replaceCuePathSameMetadata(t, k)
-	if e = a.seekCueMarker(k, 1, a.trackDuration()); e == nil || a.player != p || a.trackPosition() != position {
-		t.Fatal("gapless segment identity guard failed", e)
+	if e = a.seekCueMarker(k, 1, a.trackDuration()); e == nil || a.player != p || p.Playing() || a.trackPosition() != position {
+		t.Fatalf("gapless segment identity guard failed: err=%v samePlayer=%v paused=%v before=%v after=%v", e, a.player == p, !p.Playing(), position, a.trackPosition())
 	}
 	if e = a.addCueMarker(k, a.trackDuration()); e == nil {
 		t.Fatal("retargeted gapless source marked")

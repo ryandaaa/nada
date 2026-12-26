@@ -114,25 +114,17 @@ func readStateGeneration(path string, defaults settings) stateGeneration {
 // fingerprints of validated generations avoid repeating expensive token
 // walks. Loading always decodes, even if the bytes match a previous load.
 func readStateGenerationKnown(path string, defaults settings, store *stateStore) stateGeneration {
-	info, err := os.Lstat(path)
+	f, err := safeStateFile(path, maxStateBytes)
 	if errors.Is(err, os.ErrNotExist) {
 		return stateGeneration{kind: "missing"}
 	}
-	if err != nil || !info.Mode().IsRegular() {
-		return stateGeneration{kind: "inaccessible"}
-	}
-	if info.Size() > maxStateBytes {
+	if errors.Is(err, errBoundedFileTooLarge) {
 		return stateGeneration{kind: "corrupt"}
 	}
-	f, err := os.Open(path)
 	if err != nil {
 		return stateGeneration{kind: "inaccessible"}
 	}
 	defer f.Close()
-	actual, err := f.Stat()
-	if err != nil || !os.SameFile(info, actual) || !actual.Mode().IsRegular() {
-		return stateGeneration{kind: "inaccessible"}
-	}
 	b, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
 	if err != nil {
 		return stateGeneration{kind: "inaccessible"}

@@ -307,10 +307,12 @@ func validateAudioContainer(f *os.File) (string, error) {
 
 func checkMP4HeaderBounds(r io.ReaderAt, size int64) error {
 	var haveMovie bool
+	budget := maxMP4Boxes
 	for off, count := int64(0), 0; off < size; count++ {
-		if count >= maxMP4Boxes || size-off < 8 {
+		if budget <= 0 || size-off < 8 {
 			return errors.New("MP4: invalid box bounds")
 		}
+		budget--
 		var b [16]byte
 		if _, err := r.ReadAt(b[:8], off); err != nil {
 			return err
@@ -344,6 +346,9 @@ func checkMP4HeaderBounds(r io.ReaderAt, size int64) error {
 		if kind == "moov" {
 			if haveMovie || n > maxMP4MovieBytes {
 				return errors.New("MP4: invalid or oversized movie metadata")
+			}
+			if err := guardMP4MovieTiming(r, off+h, off+n, &budget); err != nil {
+				return err
 			}
 			haveMovie = true
 		}

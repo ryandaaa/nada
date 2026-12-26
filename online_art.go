@@ -129,19 +129,11 @@ func readArtCache(ctx context.Context, dir, name string) []byte {
 		return nil
 	}
 	path := filepath.Join(parent, name)
-	st, err := os.Lstat(path)
-	if err != nil || !st.Mode().IsRegular() || st.Size() <= 0 || st.Size() > maxOnlineArtBytes {
-		return nil
-	}
-	f, err := os.Open(path)
+	f, err := safeStateFile(path, maxOnlineArtBytes)
 	if err != nil {
 		return nil
 	}
 	defer f.Close()
-	actual, err := f.Stat()
-	if err != nil || !actual.Mode().IsRegular() || !os.SameFile(st, actual) || actual.Size() > maxOnlineArtBytes {
-		return nil
-	}
 	b, err := io.ReadAll(io.LimitReader(f, maxOnlineArtBytes+1))
 	if err != nil || len(b) == 0 || len(b) > maxOnlineArtBytes || ctx.Err() != nil {
 		return nil

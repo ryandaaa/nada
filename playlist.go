@@ -7,7 +7,6 @@ import (
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
-	"os"
 
 	"strings"
 )
@@ -21,19 +20,7 @@ func decode(data []byte) ui.ImageSource {
 	return v
 }
 func (s screen) cover(path string) ui.ImageSource {
-	if path == "" {
-		return nil
-	}
-	if src, ok := s.images[path]; ok {
-		return src
-	}
-	s.images[path] = nil
-	if st, e := os.Stat(path); e == nil && st.Size() < 24<<20 {
-		if b, e := os.ReadFile(path); e == nil {
-			s.images[path] = decode(b)
-		}
-	}
-	return s.images[path]
+	return s.playlistCovers.get(path)
 }
 func (s screen) action(label string, fn func()) {
 	b := ui.Row(s.c.Key(label)).Height(42).Cursor(ui.CursorPointer).Padding(0, 16).AlignItems(ui.Center).Radius(18).Background(s.soft).Label(label).Focusable().OnClick(fn)

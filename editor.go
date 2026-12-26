@@ -162,9 +162,9 @@ func (s screen) chooseCover(p *playlist) {
 	if e != nil {
 		s.msg = e.Error()
 	} else if len(files) > 0 {
-		delete(s.images, files[0])
+		s.playlistCovers.invalidate(files[0])
 		if s.cover(files[0]) == nil {
-			s.msg = "Choose a JPEG or PNG smaller than 24 MB."
+			s.msg = "Choose a regular JPEG or PNG up to 24 MB (8192 px, 25 MP)."
 			return
 		}
 		p.Cover = files[0]

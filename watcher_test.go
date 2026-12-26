@@ -133,8 +133,15 @@ func TestLibraryIndexSymlinkRoot20(t *testing.T) {
 		opened = append(opened, p)
 		return readTrack(p)
 	})
+	// The logical library key stays exactly as selected, but the actual read
+	// uses the fully resolved target. macOS may expand /var to /private/var,
+	// and Windows may expand an 8.3 short path in the temporary directory.
+	resolvedA, err := filepath.EvalSymlinks(a)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if result.err != nil || !slices.Equal(result.paths, []string{filepath.Join(logical, "nested/a.wav")}) ||
-		!slices.Equal(opened, []string{a}) {
+		!slices.Equal(opened, []string{resolvedA}) {
 		t.Fatalf("symlink root should preserve logical path, skip nested links: %+v; opened=%v", result, opened)
 	}
 }

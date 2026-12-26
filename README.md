@@ -14,7 +14,7 @@
 
 Built in Go with MyGo. Its interface is native, not a bundled web engine. Local playback needs no online account. New profiles use local artwork only.
 
-**Current source milestone: 0.3.24.** The screenshots use fictitious metadata and bundled photographs. Source checks do not publish installer packages or releases. A disposable virtual X11 launch/mini/restore smoke test is included in hosted CI.
+**Current source milestone: 0.3.25.** The screenshots use fictitious metadata and bundled photographs. Source checks do not publish installer packages or releases. Hosted GTK/X11 smoke verified native launch, mini resize (1218×785 → 420×220), restoring the original window and normal close. GNOME Wayland behavior still needs a physical test.
 
 ## Get started
 
@@ -62,7 +62,7 @@ Playback capabilities depend on formats and active settings. Actual physical DAC
 
 - Add up to eight music folders through Library or Settings, or open explicit local files. Single incremental watcher, private per-folder metadata cache and manual Refresh. Unavailable folders preserve last valid metadata and playback references. A changed physical location must be explicitly accepted; original files and playlist references are not deleted. Conservative signatures can require reconfirmation after a re-mount.
 - Browse artists, albums (album artist/disc/track order), folders and genres. Search words, quoted phrases and field filters such as `artist:"Name"`, `genre:ambient`, `year:2025`, `format:flac`, `source:telegram`, `liked:yes`, `duration:>=5m` and `plays:>=10` (playback starts, not time heard). Save a structured search as a dynamic smart playlist.
-- Local formats: MP3, FLAC, Ogg Vorbis, WAV, AIFF/AIFC integer PCM (8/16/24/32-bit mono/stereo) and ALAC/FLAC in nonfragmented M4A. AAC, Opus, compressed AIFC, and generic video MP4 are not supported by this build. Scan diagnostics reports recognized unsupported extensions and supported-name files that cannot be read/decoded; the latter are not asserted to have a specific codec. Offline folders are excluded from current totals. Up to 500 review rows with exact aggregate counts from completed scans.
+- Local formats: MP3, FLAC, Ogg Vorbis, WAV, AIFF/AIFC integer PCM (8/16/24/32-bit mono/stereo) and ALAC/FLAC in nonfragmented M4A. Pathological MP4 timing headers are rejected before integer overflow in the upstream parser. AAC, Opus, compressed AIFC, and generic video MP4 are not supported by this build. Scan diagnostics reports recognized unsupported extensions and supported-name files that cannot be read/decoded; the latter are not asserted to have a specific codec. Offline folders are excluded from current totals. Up to 500 review rows with exact aggregate counts from completed scans.
 - Liked songs, local history (up to 2,000 playback starts), Recently added, Most played, Never played and Recently played. No listening analytics are sent by Nada.
 - Edit title, artist, album, album artist, disc/track, genre, year and artwork in Track details; batch edit shared fields. Overrides stay in Nada, not in the original audio files.
 - Import/export local M3U/M3U8 to indexed tracks. Portable `.nadabackup` preview and merge of playlist rules/references, likes, local metadata/artwork and imported lyrics. Unique root-relative matches only; ambiguous matches are skipped and reported. No audio, Telegram data, history or absolute library root in the backup.
@@ -80,7 +80,7 @@ Playback capabilities depend on formats and active settings. Actual physical DAC
 
 Onest is embedded. Choose System, Light or Dark, an artwork-derived canvas or calm static pastel presets, and interface scale from 75–200% (limited by window size). Native title bar behavior depends on the desktop.
 
-Click a track to inspect it without interrupting playback, or use its row's play control to begin. Playlist covers and title scroll away; search and sortable headers stay at the top. Per-view sorting is recalled during the session, so a library sort does not change a playlist’s original order. Duplicate a static or smart playlist from its existing options menu without copying media or changing the queue. Use the pencil to rename a playlist, and the cover picker to set and reposition an image. Queue and track details share the right-side panel. Desktop Open With and local file-drop import are available; physical desktop dialogs and drag/drop still need verification.
+Click a track to inspect it without interrupting playback, or use its row's play control to begin. Playlist covers and title scroll away; search and sortable headers stay at the top. Per-view sorting is recalled during the session, so a library sort does not change a playlist’s original order. Duplicate a static or smart playlist from its existing options menu without copying media or changing the queue. Use the pencil to rename a playlist, and the cover picker to set and reposition an image. Cover bitmap sources are downscaled proportionally and cached with a 48 MiB pixel-budget / 24-row LRU cap (not a total process-memory or GPU-texture bound). Local covers, lyrics, metadata artwork and state reads are limited to validated regular files; final symlinks and unsafe/nonregular file types are rejected. Queue and track details share the right-side panel. Desktop Open With and local file-drop import are available; physical desktop dialogs and drag/drop still need verification.
 
 | Shortcut | Action |
 | --- | --- |
@@ -95,6 +95,7 @@ Click a track to inspect it without interrupting playback, or use its row's play
 | Ctrl , | Settings |
 | F11 | Immersive mode |
 | Ctrl Shift M | Mini player |
+| Ctrl Q | Quit |
 | Ctrl Z | Undo removal |
 
 Use Command instead of Ctrl where appropriate on macOS.
