@@ -29,6 +29,34 @@ func TestMPRIS(t *testing.T) {
 	if e != nil || v.Value().(map[string]dbus.Variant)["xesam:title"].Value() != "Test" {
 		t.Fatal(v, e)
 	}
+	// Verify the actual Seeked signal across this isolated session bus, not
+	// merely the app-side callback. The test player contains silent PCM.
+	p := playbackTestPlayer(t)
+	a.player = p
+	a.songs[a.Last] = track{Title: "Test", Length: p.Duration()}
+	a.publish()
+	if e = c.AddMatchSignal(dbus.WithMatchObjectPath(obj), dbus.WithMatchInterface(playerIF), dbus.WithMatchMember("Seeked")); e != nil {
+		t.Fatal(e)
+	}
+	ch := make(chan *dbus.Signal, 4)
+	c.Signal(ch)
+	defer c.RemoveSignal(ch)
+	a.seekTo(750 * time.Millisecond)
+	select {
+	case signal := <-ch:
+		if signal.Name != playerIF+".Seeked" || len(signal.Body) != 1 {
+			t.Fatal(signal)
+		}
+		us, ok := signal.Body[0].(int64)
+		if !ok || us < 700000 || us > 800000 {
+			t.Fatal(signal.Body)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Seeked signal not received")
+	}
+	if p.Playing() {
+		t.Fatal("paused seek started playback")
+	}
 }
 func TestMPRISProjection23(t *testing.T) {
 	a := fixture(1)

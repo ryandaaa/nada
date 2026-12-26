@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -136,6 +137,7 @@ func (a *app) syncGapless() bool {
 	}
 	r.index = segment.Index
 	a.Last = r.keys[r.index]
+	a.playerSource = r.decoder.SegmentFileInfo(r.index)
 	a.eq = 0
 	a.lineIndex = -1
 	a.loadArt(a.Last)
@@ -202,21 +204,31 @@ func (a *app) detachGapless() {
 	r.player.Pause()
 	pos := a.trackPosition()
 	key := a.Last
+	oldSource := r.decoder.SegmentFileInfo(r.index)
 	a.stopGaplessWatch()
 	a.gapless = nil
 	r.player.Close()
 	a.player = nil
+	a.file = nil
+	a.playerSource = nil
 	a.currentSpectrum = nil
 	a.Position = pos
-	p, tap, err := openEQPlayerWithSpectrum(key, a.equalizerControl(), a.spectrumControl())
+	var source os.FileInfo
+	p, tap, err := openEQPlayerWithSpectrum(key, a.equalizerControl(), a.spectrumControl(), &source)
 	if err != nil {
 		a.msg = "Could not resume the current track after changing playback."
+		return
+	}
+	if oldSource == nil || !sameWaveFile(oldSource, source) {
+		p.Close()
+		a.msg = "Current audio file changed; reopen the track."
 		return
 	}
 	p.Seek(min(pos, p.Duration()))
 	p.SetVolume(a.playVolume(key)).SetLoop(a.repeatMode() == repeatOne && !a.sleepAtEnd)
 	a.applyPlaybackControls(p)
 	a.player = p
+	a.playerSource = source
 	a.currentSpectrum = tap
 	a.bindPlayerEnd(p)
 	if playing {

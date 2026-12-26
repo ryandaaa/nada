@@ -346,7 +346,13 @@ func openEQPlayer(path string, ctl *equalizerControl) (*audio.Player, error) {
 	p, _, err := openEQPlayerWithSpectrum(path, ctl, nil)
 	return p, err
 }
-func openEQPlayerWithSpectrum(path string, ctl *equalizerControl, spec *spectrumControl) (p *audio.Player, tap *spectrumTap, err error) {
+func openEQPlayerWithSpectrum(path string, ctl *equalizerControl, spec *spectrumControl, source ...*os.FileInfo) (p *audio.Player, tap *spectrumTap, err error) {
+	// The decoder exclusively owns its file descriptor. Capture immutable
+	// identity from that opened descriptor instead of retaining another
+	// owner or trusting a path-level stat after the stream is created.
+	if len(source) > 0 && source[0] != nil {
+		*source[0] = nil
+	}
 	st, err := os.Stat(path)
 	if err != nil {
 		return nil, nil, err
@@ -375,6 +381,10 @@ func openEQPlayerWithSpectrum(path string, ctl *equalizerControl, spec *spectrum
 			}
 		}
 	}()
+	opened, e := f.Stat()
+	if e != nil || !sameWaveFile(st, opened) {
+		return nil, nil, errors.New("audio source changed while opening")
+	}
 	mp4Codec, err := validateAudioContainer(f)
 	if err != nil {
 		return nil, nil, err
@@ -397,6 +407,9 @@ func openEQPlayerWithSpectrum(path string, ctl *equalizerControl, spec *spectrum
 		return nil, nil, err
 	}
 	p, tap = makeSpectrumPlayer(wrapper, spec)
+	if p != nil && len(source) > 0 && source[0] != nil {
+		*source[0] = opened
+	}
 	return p, tap, nil
 }
 

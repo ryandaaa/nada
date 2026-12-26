@@ -83,6 +83,7 @@ func (s gaplessInput) close() error {
 
 type gaplessDecoder struct {
 	parts          []gaplessInput
+	sources        []os.FileInfo // captured from actual owned input descriptors
 	lengths        []int64
 	starts         []int64
 	rate, channels int
@@ -124,6 +125,7 @@ func newGaplessRun(inputs []gaplessInput) (d *gaplessDecoder, err error) {
 	}
 	maxFrames := int64(rate) * maxGaplessHours * 60 * 60
 	lengths, starts := make([]int64, len(inputs)), make([]int64, len(inputs))
+	sources := make([]os.FileInfo, len(inputs))
 	var total int64
 	for i, input := range inputs {
 		if input.decoder == nil || !gaplessFormat(input.format) ||
@@ -142,6 +144,13 @@ func newGaplessRun(inputs []gaplessInput) (d *gaplessDecoder, err error) {
 		if n <= 0 || n > maxFrames-total {
 			return nil, errGaplessIncompatible
 		}
+		if f, ok := input.closer.(*os.File); ok {
+			info, e := f.Stat()
+			if e != nil || !info.Mode().IsRegular() {
+				return nil, errGaplessIncompatible
+			}
+			sources[i] = info
+		}
 		starts[i], lengths[i] = total, n
 		total += n
 	}
@@ -151,7 +160,7 @@ func newGaplessRun(inputs []gaplessInput) (d *gaplessDecoder, err error) {
 		}
 	}
 	return &gaplessDecoder{
-		parts: append([]gaplessInput(nil), inputs...), lengths: lengths, starts: starts,
+		parts: append([]gaplessInput(nil), inputs...), sources: sources, lengths: lengths, starts: starts,
 		rate: rate, channels: ch, total: total, probe: make([]float32, ch),
 	}, nil
 }
@@ -176,6 +185,15 @@ func (d *gaplessDecoder) frameTime(n int64) time.Duration {
 }
 func (d *gaplessDecoder) Boundary() time.Duration { return d.frameTime(d.lengths[0]) }
 func (d *gaplessDecoder) SegmentCount() int       { return len(d.parts) }
+
+// SegmentFileInfo is immutable and can be compared on the app thread;
+// the decoder remains the only owner of its underlying file.
+func (d *gaplessDecoder) SegmentFileInfo(index int) os.FileInfo {
+	if index < 0 || index >= len(d.sources) {
+		return nil
+	}
+	return d.sources[index]
+}
 
 func (d *gaplessDecoder) SegmentBounds(index int) (startFrame, endFrame int64, ok bool) {
 	if index < 0 || index >= len(d.parts) {
@@ -407,6 +425,10 @@ func openGaplessInput(path string) (out gaplessInput, err error) {
 			out = gaplessInput{}
 		}
 	}()
+	opened, e := f.Stat()
+	if e != nil || !sameWaveFile(st, opened) {
+		return out, errGaplessIncompatible
+	}
 	if _, err = validateAudioContainer(f); err != nil {
 		return out, err
 	}

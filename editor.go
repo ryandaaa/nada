@@ -231,6 +231,7 @@ func (s screen) rename(p *playlist) {
 	if s.removed.list == p.Name && !s.removed.queue {
 		s.removed.list = n
 	}
+	s.forgetViewSort("list:" + p.Name)
 	p.Name = n
 	s.page = "list:" + n
 	s.editing = false
@@ -404,6 +405,7 @@ func (s screen) playlistMenu(p *playlist) {
 		}{
 			{"Description", func() { s.descEdit = s.Descriptions[p.Name]; s.desc = true }},
 			{"Export M3U8", func() { s.exportM3U(p) }},
+			{"Duplicate playlist", func() { s.duplicatePlaylist(p) }},
 			{"Delete", func() { s.removing = true }},
 		} {
 			row := m.Item().Height(36).Label(cmd.label).Radius(8).Padding(0, 12).AlignItems(ui.Center).Cursor(ui.CursorPointer)
@@ -448,7 +450,7 @@ func (s screen) sortHeader() {
 		return b
 	}
 	ui.Row(c).Padding(0, 10).Gap(14).AlignItems(ui.Center).Height(26).Children(func() {
-		s.text("#").Width(18).TextColor(s.mut).Cursor(ui.CursorPointer).Focusable().Label("Original order").OnClick(func() { s.sortBy = ""; s.cached = false; s.selected = nil })
+		s.text("#").Width(18).TextColor(s.mut).Cursor(ui.CursorPointer).Focusable().Label("Original order").OnClick(func() { s.sortBy = ""; s.reverse = false; s.cached = false; s.selected = nil })
 		ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Center).Children(func() {
 			col("Title").Grow(1.4).Basis(0)
 			col("Artist").Grow(1).Basis(0)

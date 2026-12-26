@@ -36,7 +36,7 @@ type telegramExportSource struct {
 	dir, key, path, extension string
 	account                   int64
 	record                    telegramRecord
-	info                      os.FileInfo
+	info, cacheInfo           os.FileInfo // handle-derived identities, never lazy pathname FileInfo
 }
 type telegramExportDestination struct {
 	path, parent string
@@ -127,18 +127,19 @@ func (a *app) captureTelegramExport(key string) (telegramExportSource, error) {
 	if path == "" {
 		return telegramExportSource{}, errTelegramCopyCache
 	}
-	_, info, ok := checkedTGCache(a.dir, path, r.CacheSize)
-	if !ok || info.ModTime().UnixNano() != r.CacheModified {
-		return telegramExportSource{}, errTelegramCopyCache
-	}
-	if info.Size() > maxTelegramCopyBytes {
+	if r.CacheSize > maxTelegramCopyBytes {
 		return telegramExportSource{}, errors.New("Cached audio exceeds the 512 MiB local-copy limit.")
 	}
+	root, cacheInfo, info, err := openTelegramExportCache(a.dir, r, path)
+	if err != nil {
+		return telegramExportSource{}, errTelegramCopyCache
+	}
+	defer root.Close()
 	ext := telegramExportExtension(path)
 	if ext == "" || !telegramExportMetadataMatches(ext, r.Track.Quality[0]) {
 		return telegramExportSource{}, errTelegramCopyFormat
 	}
-	return telegramExportSource{dir: a.dir, key: key, path: path, extension: ext, account: t.accountID, record: r, info: info}, nil
+	return telegramExportSource{dir: a.dir, key: key, path: path, extension: ext, account: t.accountID, record: r, info: info, cacheInfo: cacheInfo}, nil
 }
 func sameTelegramExportSource(a, b telegramExportSource) bool {
 	x, y := a.record, b.record
@@ -146,7 +147,8 @@ func sameTelegramExportSource(a, b telegramExportSource) bool {
 		x.ChatID == y.ChatID && x.MessageID == y.MessageID && x.Size == y.Size && x.UniqueID == y.UniqueID &&
 		x.CacheRel == y.CacheRel && x.CacheSize == y.CacheSize && x.CacheModified == y.CacheModified &&
 		strings.EqualFold(strings.TrimSpace(x.Track.Quality[0]), strings.TrimSpace(y.Track.Quality[0])) &&
-		a.info != nil && b.info != nil && os.SameFile(a.info, b.info)
+		a.info != nil && b.info != nil && os.SameFile(a.info, b.info) &&
+		a.cacheInfo != nil && b.cacheInfo != nil && os.SameFile(a.cacheInfo, b.cacheInfo)
 }
 
 func telegramCopySafeName(title, ext string) string {
@@ -218,12 +220,13 @@ func telegramExportTarget(src telegramExportSource, destination string) (telegra
 	if err != nil || withinRoot(config, parent) {
 		return telegramExportDestination{}, errors.New("Choose a folder outside Nada's configuration and cache.")
 	}
-	st, err := os.Lstat(parent)
-	if err != nil || !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
+	root, st, err := openTelegramExportDirectory(parent)
+	if err != nil {
 		return telegramExportDestination{}, errTelegramCopyFolder
 	}
+	defer root.Close()
 	path = filepath.Join(parent, name)
-	if _, err := os.Lstat(path); err == nil {
+	if _, err := root.Lstat(name); err == nil {
 		return telegramExportDestination{}, errTelegramCopyExists
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return telegramExportDestination{}, errTelegramCopyFolder
@@ -319,17 +322,104 @@ func telegramCopyHeaderMatches(f *os.File, ext string, size int64, format string
 	}
 }
 
+// os.Lstat commonly returns a lazy pathname FileInfo on Windows: its
+// file ID is looked up only at the first SameFile call, possibly after a
+// replacement. Root.Stat/Lstat instead obtains identity from an opened
+// handle immediately, and avoids reopening a live path with share=0.
+func openTelegramExportDirectory(path string) (*os.Root, os.FileInfo, error) {
+	st, err := os.Lstat(path)
+	if err != nil || !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
+		return nil, nil, errTelegramCopyFolder
+	}
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return nil, nil, errTelegramCopyFolder
+	}
+	info, err := root.Stat(".")
+	if err != nil || !info.IsDir() {
+		root.Close()
+		return nil, nil, errTelegramCopyFolder
+	}
+	// A final symlink (even one targeting our held directory) is not a
+	// valid replacement for the real selected/cache directory.
+	st, err = os.Lstat(path)
+	if err != nil || !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
+		root.Close()
+		return nil, nil, errTelegramCopyFolder
+	}
+	return root, info, nil
+}
+
+// Return rooted, handle-derived identities of the exact cache directory
+// and its validated regular file. The existing catalog/relative-path
+// checks still apply; root-relative checks also refuse nested symlinks.
+// No media contents are read by this metadata probe.
+func openTelegramExportCache(dir string, record telegramRecord, path string) (*os.Root, os.FileInfo, os.FileInfo, error) {
+	if path == "" || path != cachedTGRecordPath(dir, record) {
+		return nil, nil, nil, errTelegramCopyCache
+	}
+	base, err := filepath.Abs(filepath.Join(dir, "telegram", "cache"))
+	if err != nil {
+		return nil, nil, nil, errTelegramCopyCache
+	}
+	root, cacheInfo, err := openTelegramExportDirectory(base)
+	if err != nil {
+		return nil, nil, nil, errTelegramCopyCache
+	}
+	fail := func() (*os.Root, os.FileInfo, os.FileInfo, error) {
+		root.Close()
+		return nil, nil, nil, errTelegramCopyCache
+	}
+	var info os.FileInfo
+	relative := ""
+	parts := strings.Split(record.CacheRel, string(filepath.Separator))
+	for i, part := range parts {
+		if part == "" || part == "." || part == ".." {
+			return fail()
+		}
+		relative = filepath.Join(relative, part)
+		info, err = root.Lstat(relative)
+		if err != nil || info.Mode()&os.ModeSymlink != 0 {
+			return fail()
+		}
+		if i < len(parts)-1 && !info.IsDir() {
+			return fail()
+		}
+	}
+	if info == nil || !info.Mode().IsRegular() || info.Size() != record.CacheSize || info.ModTime().UnixNano() != record.CacheModified ||
+		record.Size > 0 && info.Size() != record.Size || cachedTGRecordPath(dir, record) != path {
+		return fail()
+	}
+	return root, cacheInfo, info, nil
+}
 func telegramExportSourceValid(src telegramExportSource) bool {
-	if src.path != cachedTGRecordPath(src.dir, src.record) {
+	root, cacheInfo, info, err := openTelegramExportCache(src.dir, src.record, src.path)
+	if err != nil {
 		return false
 	}
-	_, st, ok := checkedTGCache(src.dir, src.path, src.record.CacheSize)
-	return ok && src.info != nil && os.SameFile(src.info, st) && st.ModTime().UnixNano() == src.record.CacheModified
+	defer root.Close()
+	return src.info != nil && src.cacheInfo != nil && os.SameFile(cacheInfo, src.cacheInfo) && os.SameFile(info, src.info)
+}
+func openTelegramExportParent(target telegramExportDestination) (*os.Root, error) {
+	root, info, err := openTelegramExportDirectory(target.parent)
+	if err != nil {
+		return nil, errTelegramCopyFolder
+	}
+	if target.info == nil || !os.SameFile(info, target.info) {
+		root.Close()
+		return nil, errTelegramCopyFolder
+	}
+	return root, nil
 }
 func telegramExportParentValid(target telegramExportDestination) bool {
-	st, err := os.Lstat(target.parent)
-	return err == nil && st.IsDir() && st.Mode()&os.ModeSymlink == 0 && target.info != nil && os.SameFile(target.info, st)
+	root, err := openTelegramExportParent(target)
+	if err != nil {
+		return false
+	}
+	root.Close()
+	return true
 }
+
 func telegramExportRootMatches(root *os.Root, target telegramExportDestination) bool {
 	if root == nil || target.info == nil {
 		return false
@@ -401,10 +491,7 @@ func stageTelegramExport(ctx context.Context, src telegramExportSource, target t
 	if src.record.CacheSize <= 0 || src.record.CacheSize > maxTelegramCopyBytes || !telegramExportSourceValid(src) {
 		return stage, errTelegramCopyCache
 	}
-	if !telegramExportParentValid(target) {
-		return stage, errTelegramCopyFolder
-	}
-	root, err := os.OpenRoot(target.parent)
+	root, err := openTelegramExportParent(target)
 	if err != nil {
 		return stage, errTelegramCopyFolder
 	}
@@ -424,13 +511,29 @@ func stageTelegramExport(ctx context.Context, src telegramExportSource, target t
 	} else if !errors.Is(e, os.ErrNotExist) {
 		return stage, errTelegramCopyFolder
 	}
-	f, err := os.Open(src.path)
+	// Open through a freshly verified cache handle, rather than following
+	// a pathname after validation. Recheck both root and file identity
+	// against the handle-derived capture, then the actual opened file.
+	cacheRoot, cacheInfo, sourceInfo, err := openTelegramExportCache(src.dir, src.record, src.path)
+	if err != nil {
+		return stage, errTelegramCopyCache
+	}
+	defer cacheRoot.Close()
+	if src.cacheInfo == nil || src.info == nil || !os.SameFile(cacheInfo, src.cacheInfo) || !os.SameFile(sourceInfo, src.info) {
+		return stage, errTelegramCopyCache
+	}
+	f, err := cacheRoot.Open(src.record.CacheRel)
 	if err != nil {
 		return stage, errTelegramCopyCache
 	}
 	defer f.Close()
 	identity, err := f.Stat()
 	if err != nil || !identity.Mode().IsRegular() || !os.SameFile(identity, src.info) || identity.Size() != src.record.CacheSize || identity.ModTime().UnixNano() != src.record.CacheModified {
+		return stage, errTelegramCopyCache
+	}
+	// Do not consume content until the rooted path still identifies
+	// this regular file (including intermediate symlink rejection).
+	if !telegramExportSourceValid(src) {
 		return stage, errTelegramCopyCache
 	}
 	if !telegramCopyHeaderMatches(f, src.extension, identity.Size(), src.record.Track.Quality[0]) {
@@ -551,8 +654,15 @@ func commitTelegramExport(ctx context.Context, stage telegramExportStage, expect
 	// The link may have succeeded in the original directory just as its
 	// pathname changed. Never present that as a save at the selected path.
 	// Roll back only our exact newly created link using the rooted handle.
-	actual, pathErr := os.Lstat(stage.target.path)
-	if !telegramExportParentValid(stage.target) || pathErr != nil || !actual.Mode().IsRegular() || !os.SameFile(actual, stage.info) {
+	// Compare the visible selected-path destination through a new root
+	// handle, not a lazy Windows pathname identity.
+	visibleRoot, pathErr := openTelegramExportParent(stage.target)
+	var actual os.FileInfo
+	if pathErr == nil {
+		actual, pathErr = visibleRoot.Lstat(name)
+		visibleRoot.Close()
+	}
+	if pathErr != nil || actual == nil || !actual.Mode().IsRegular() || !os.SameFile(actual, stage.info) || !telegramExportParentValid(stage.target) {
 		if removeTelegramExportRootEntry(root, name, stage.info) {
 			_ = syncTelegramExportRoot(root)
 		}

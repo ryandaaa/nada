@@ -62,7 +62,7 @@ func (a *app) waveformFile(key string) waveformKey {
 }
 
 func (a *app) waveTarget() waveformKey {
-	if !a.waveformExpanded || a.immersive {
+	if !a.waveformExpanded || a.immersive || a.mini {
 		return waveformKey{}
 	}
 	switch a.panel {
@@ -351,6 +351,11 @@ func (s screen) waveform(k string) {
 	if !s.waveformExpanded {
 		return
 	}
+	cueD := s.songs[k].Length
+	if k == s.Last && s.player != nil {
+		cueD = s.trackDuration()
+	}
+	defer func() { s.cueMarkers(k, cueD) }()
 	if k == s.Last {
 		s.abLoopControls()
 	}
@@ -391,6 +396,8 @@ func (s screen) waveform(k string) {
 			}
 		}
 	}
+	cueD = d
+	cuePins := s.cueTicks(k, d)
 	ratio := float32(0)
 	if canSeek {
 		ratio = float32(max(0, min(1, float64(pos)/float64(d))))
@@ -415,6 +422,7 @@ func (s screen) waveform(k string) {
 		if canSeek {
 			s.drawABRange(p, rect, d)
 		}
+		drawCueTicks(p, rect, cuePins, d, s.ink)
 	})
 	x, _, over := el.PointerPosition()
 	shown := clock(pos)

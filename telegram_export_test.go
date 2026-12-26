@@ -446,3 +446,138 @@ func TestTelegramExportShutdownWaitBounded(t *testing.T) {
 		t.Fatal("stuck job not canceled/detached")
 	}
 }
+
+// Portable CI success test: the mocked account provides an existing
+// silent WAV. No Player is created or started, no real TDLib call occurs.
+func TestTelegramExportExactBytesNoPlaybackDevice(t *testing.T) {
+	a, f, key, _ := cachedTelegramExportFixture(t)
+	src, e := a.captureTelegramExport(key)
+	if e != nil {
+		t.Fatal(e)
+	}
+	want, e := os.ReadFile(src.path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	dir := t.TempDir()
+	target, e := telegramExportTarget(src, filepath.Join(dir, "copy.wav"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	requests := len(f.requests)
+	if !a.beginTelegramExport(src, a.tg.client, target) {
+		t.Fatal(a.msg)
+	}
+	finishTelegramExportTest(t, a)
+	got, e := os.ReadFile(target.path)
+	if e != nil || !bytes.Equal(got, want) {
+		t.Fatal("rooted exact copy", len(got), len(want), e, a.msg)
+	}
+	if len(f.requests) != requests || a.player != nil || a.Last != "" {
+		t.Fatal("export performed request or playback")
+	}
+	assertNoTelegramExportTemp(t, dir)
+}
+
+func TestTelegramExportCapturedSourceIdentityRejectsSameMetadataReplacement(t *testing.T) {
+	a, _, key, _ := cachedTelegramExportFixture(t)
+	src, e := a.captureTelegramExport(key)
+	if e != nil {
+		t.Fatal(e)
+	}
+	data, e := os.ReadFile(src.path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	originalTime := src.info.ModTime()
+	old := src.path + ".old"
+	if e = os.Rename(src.path, old); e != nil {
+		t.Skipf("filesystem refused source rename: %v", e)
+	}
+	if e = os.WriteFile(src.path, data, 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.Chtimes(src.path, originalTime, originalTime); e != nil {
+		t.Fatal(e)
+	}
+	// The previous catalog's exact size and mtime still match. A
+	// path-based lazy identity could wrongly accept this replacement.
+	if cachedTGRecordPath(a.dir, src.record) != src.path {
+		t.Skip("filesystem cannot reproduce cached timestamp exactly")
+	}
+	current, e := a.captureTelegramExport(key)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if sameTelegramExportSource(src, current) || telegramExportSourceValid(src) {
+		t.Fatal("captured identity followed replaced path")
+	}
+	target, e := telegramExportTarget(src, filepath.Join(t.TempDir(), "copy.wav"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e := stageTelegramExport(context.Background(), src, target); !errors.Is(e, errTelegramCopyCache) {
+		t.Fatal("stale source staged", e)
+	}
+	assertNoTelegramExportTemp(t, target.parent)
+}
+
+func TestTelegramExportCapturedParentIdentityRejectsReplacementBeforeStage(t *testing.T) {
+	a, _, key, _ := cachedTelegramExportFixture(t)
+	src, e := a.captureTelegramExport(key)
+	if e != nil {
+		t.Fatal(e)
+	}
+	base := t.TempDir()
+	parent := filepath.Join(base, "selected")
+	moved := filepath.Join(base, "original")
+	if e = os.Mkdir(parent, 0700); e != nil {
+		t.Fatal(e)
+	}
+	target, e := telegramExportTarget(src, filepath.Join(parent, "copy.wav"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = os.Rename(parent, moved); e != nil {
+		t.Skipf("filesystem refused parent rename: %v", e)
+	}
+	if e = os.Mkdir(parent, 0700); e != nil {
+		t.Fatal(e)
+	}
+	if telegramExportParentValid(target) {
+		t.Fatal("captured parent identity followed replacement")
+	}
+	if _, e := stageTelegramExport(context.Background(), src, target); !errors.Is(e, errTelegramCopyFolder) {
+		t.Fatal("copy staged in replacement directory", e)
+	}
+	assertNoTelegramExportTemp(t, parent)
+	assertNoTelegramExportTemp(t, moved)
+}
+func TestTelegramExportCapturedCacheRootRejectsSameFileAlias(t *testing.T) {
+	a, _, key, _ := cachedTelegramExportFixture(t)
+	src, e := a.captureTelegramExport(key)
+	if e != nil {
+		t.Fatal(e)
+	}
+	base := filepath.Join(a.dir, "telegram", "cache")
+	moved := base + ".old"
+	if e = os.Rename(base, moved); e != nil {
+		t.Skipf("filesystem refused cache rename: %v", e)
+	}
+	if e = os.MkdirAll(filepath.Dir(src.path), 0700); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.Link(filepath.Join(moved, src.record.CacheRel), src.path); e != nil {
+		t.Skipf("filesystem does not support hardlinks: %v", e)
+	}
+	current, e := a.captureTelegramExport(key)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if !os.SameFile(current.info, src.info) {
+		t.Fatal("fixture is not same inode")
+	}
+	if os.SameFile(current.cacheInfo, src.cacheInfo) || sameTelegramExportSource(src, current) || telegramExportSourceValid(src) {
+		t.Fatal("captured cache-root identity followed replacement")
+	}
+}

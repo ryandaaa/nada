@@ -24,6 +24,7 @@ func cloneStatePointer[T any](p *T) *T {
 	return &x
 }
 func cloneSettings(v settings) settings {
+	v.CueMarkers = cloneCueMarkers(v.CueMarkers)
 	v.ShuffleOrder = slices.Clone(v.ShuffleOrder)
 	v.Descriptions = maps.Clone(v.Descriptions)
 	v.MetadataOverrides = maps.Clone(v.MetadataOverrides)

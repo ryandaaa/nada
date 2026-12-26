@@ -235,6 +235,7 @@ func (a *app) connectMedia() {
 		}
 	}()
 	conn.Export(introspect.NewIntrospectable(&introspect.Node{Interfaces: []introspect.Interface{{Name: rootIF, Methods: introspect.Methods(root), Properties: props.Introspection(rootIF)}, {Name: playerIF, Methods: methods, Properties: props.Introspection(playerIF)}, prop.IntrospectData}}), obj, "org.freedesktop.DBus.Introspectable")
+	a.mediaSeeked = func(pos time.Duration) { _ = conn.Emit(obj, playerIF+".Seeked", pos.Microseconds()) }
 	var last, status, lastLoop string
 	var lastTrack track
 	lastRate := a.playbackSettings.rate()

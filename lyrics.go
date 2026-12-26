@@ -317,6 +317,9 @@ func (a *app) seekTo(pos time.Duration) {
 		a.Position = pos
 	}
 	a.saveTransport()
+	if a.player != nil && a.mediaSeeked != nil {
+		a.mediaSeeked(a.trackPosition())
+	}
 }
 func (s screen) lines() {
 	pos := s.Position

@@ -48,7 +48,9 @@ func init() {
 	symbols["Filled"] = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M12 22L3 13C-3 5 6-1 12 6C18-1 27 5 21 13Z"/></svg>`))
 }
 func (a *app) resetPage() {
+	by, reverse := a.sortBy, a.reverse
 	a.resetEdit()
+	a.sortBy, a.reverse = by, reverse
 	a.confirmHistory = false
 	a.libraryRemoveRoot = ""
 	a.libraryReplaceRoot = ""
@@ -107,9 +109,6 @@ func (a *app) prepare(c *ui.Context) {
 			a.eq += min(.12, now.Sub(a.eqAt).Seconds())
 		}
 		a.eqAt = now
-		if !a.mini && !c.Preferences().ReduceMotion {
-			c.After(time.Second / 25)
-		}
 	} else {
 		a.eqAt = time.Time{}
 	}
@@ -309,6 +308,8 @@ func (s screen) meter() {
 	phase := s.eq
 	if s.c.Preferences().ReduceMotion {
 		phase = 0
+	} else if s.player != nil && s.player.Playing() {
+		s.c.After(time.Second / 25)
 	}
 	ui.Row(s.c).Size(18, 18).Draw(func(p *ui.Painter, r ui.Rect) {
 		for i := range 4 {

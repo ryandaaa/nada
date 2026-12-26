@@ -32,6 +32,7 @@ type playlist struct {
 	Offset      float64
 }
 type settings struct {
+	CueMarkers map[string]cueTrackMarkers `json:",omitempty"`
 	spectrumSettings
 	equalizerSettings
 	crossfadeSettings
@@ -66,6 +67,8 @@ type settings struct {
 	Position                    time.Duration
 }
 type app struct {
+	playlistToolsState
+	cueMarkerState
 	telegramExportState
 	miniPlayerState
 	spectrumPlaybackState
@@ -95,6 +98,7 @@ type app struct {
 	tg           tgState
 	source       string
 	publish      func()
+	mediaSeeked  func(time.Duration)
 	immersive    bool
 	artwork      ui.ImageSource
 	lastSave     time.Time
@@ -106,6 +110,7 @@ type app struct {
 	list                               ui.ListState
 	player                             *audio.Player
 	file                               *os.File
+	playerSource                       os.FileInfo // identity captured from the actual stream descriptor
 	images                             map[string]ui.ImageSource
 	generation                         int
 	watcher                            *libraryWatcher
@@ -482,6 +487,7 @@ func (a *app) filter() []string {
 	return out
 }
 func (a *app) nav(page string) {
+	a.rememberViewSort(a.page)
 	if a.mini {
 		a.exitMini()
 	}
@@ -501,6 +507,7 @@ func (a *app) nav(page string) {
 	a.cached = false
 	a.resetPage()
 	a.page = page
+	a.restoreViewSort(page)
 	a.source = ""
 	a.query = ""
 	a.pick = ""
@@ -536,6 +543,7 @@ func (a *app) close() {
 		a.player = nil
 		a.file = nil
 	}
+	a.playerSource = nil
 }
 func (a *app) start(k string) bool {
 	a.cancelCrossfade()
@@ -573,11 +581,13 @@ func (a *app) start(k string) bool {
 	run := a.openGaplessPlayback(k, intent)
 	var p *audio.Player
 	var tap *spectrumTap
+	var source os.FileInfo
 	var e error
 	if run != nil {
 		p, tap = run.player, run.tap
+		source = run.decoder.SegmentFileInfo(0)
 	} else {
-		p, tap, e = openEQPlayerWithSpectrum(path, a.equalizerControl(), a.spectrumControl())
+		p, tap, e = openEQPlayerWithSpectrum(path, a.equalizerControl(), a.spectrumControl(), &source)
 	}
 	if e != nil {
 		a.pendingPlayback = nil
@@ -604,7 +614,7 @@ func (a *app) start(k string) bool {
 	a.applyPlaybackControls(p)
 	a.gapless = run
 	a.currentSpectrum = tap
-	a.adoptPlayer(k, path, p)
+	a.adoptPlayer(k, path, p, source)
 	p.Play()
 	a.gaplessWatch()
 	a.crossfadeWatch()
@@ -614,9 +624,13 @@ func (a *app) start(k string) bool {
 
 // Adoption is shared by normal start and actual crossfade promotion. The
 // stream owns its file; do not seek, start or change volume here.
-func (a *app) adoptPlayer(k, path string, p *audio.Player) {
+func (a *app) adoptPlayer(k, path string, p *audio.Player, source ...os.FileInfo) {
 	a.player = p
 	a.file = nil
+	a.playerSource = nil
+	if len(source) > 0 {
+		a.playerSource = source[0]
+	}
 	a.Last = k
 	a.eq = 0
 	a.lineIndex = -1

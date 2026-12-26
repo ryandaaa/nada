@@ -14,7 +14,7 @@
 
 Built in Go with MyGo. Its interface is native, not a bundled web engine. Local playback needs no online account. New profiles use local artwork only.
 
-**Current source milestone: 0.3.23.** The screenshots use fictitious metadata and bundled photographs. Source checks do not publish installer packages or releases. A disposable virtual X11 launch/mini/restore smoke test is included in hosted CI.
+**Current source milestone: 0.3.24.** The screenshots use fictitious metadata and bundled photographs. Source checks do not publish installer packages or releases. A disposable virtual X11 launch/mini/restore smoke test is included in hosted CI.
 
 ## Get started
 
@@ -27,7 +27,7 @@ go build -o nada .
 ./nada "$HOME/Music"
 ```
 
-On Debian, `sh packaging/debian.sh` creates a package in `dist` when you explicitly run it. Linux uses GTK 3 and PulseAudio or ALSA. The GitHub source CI checks Linux amd64/arm64, Windows amd64 and macOS Intel/Apple Silicon. These are source builds, not proof of runtime behavior on every desktop.
+On Debian, `sh packaging/debian.sh` creates a package in `dist` when you explicitly run it. Linux uses GTK 3 and PulseAudio or ALSA. The GitHub source CI checks Linux amd64/arm64, Windows amd64 and macOS Intel/Apple Silicon. The source checks also run focused native core tests on standard Windows/macOS runners for this public repository. Cross-builds alone are not proof of runtime behavior on every desktop.
 
 ## Listening
 
@@ -41,11 +41,13 @@ On Debian, `sh packaging/debian.sh` creates a package in `dist` when you explici
 - Queue with Repeat Off/All/One, persistent shuffle order, drag reorder, Clear and Undo. Save the current and remaining queue as a static playlist without restarting playback.
 - ReplayGain Track/Album uses existing tags and a peak cap. Five-band PCM equalizer (80 Hz, 250 Hz, 1 kHz, 4 kHz, 10 kHz, ±12 dB), presets, stereo pan, pitch-preserving speed 0.5×–2×, volume and mute.
 - Experimental opt-in lossless gapless playback for 2–12 compatible local WAV/FLAC tracks, one continuous decoded PCM timeline at 1×. Optional 2–10 second crossfade overlaps two actual streams, where eligible. Incompatible formats, transport modes or DSP use ordinary transitions.
-- Waveform analysis from the local decoded track, on demand. A–B practice loop marks a track-relative segment (minimum 250 ms) and repeats real decoded audio. Local timed LRC and plain TXT lyrics with import, offset, follow and click-to-seek.
+- Waveform analysis from the local decoded track, on demand. A–B practice loop marks a track-relative segment (minimum 250 ms) and repeats real decoded audio. Optional local cue markers in the expanded waveform support precise save, rename, seek and remove (up to 16 per track, no automatic playback). They work even when long audio exceeds waveform-analysis limits, retain old labels after a file changes, and refuse stale/offline/unknown active-source seeks. File stat signatures are not content hashes; cues are local-only and omitted from portable backups. Local timed LRC and plain TXT lyrics with import, offset, follow and click-to-seek.
 - Mini player keeps the same session in a compact native window, with optional keep-above request, seek, volume, transport and restore. Actual WM behavior depends on the desktop. Immersive view and optional 24-band source spectrum derived from decoded PCM after EQ. It is not a physical output meter. Sleep timer (minute presets or end-of-track). 
-- Linux MPRIS service exposes transport, track metadata, seek/rate, repeat/shuffle, volume and capability state when a session bus is available. Hosted Linux CI verifies metadata through an actual isolated D-Bus service; desktop widget interaction remains unverified.
+- Linux MPRIS service exposes transport, track metadata, seek/rate, repeat/shuffle, volume and capability state when a session bus is available. Hosted Linux CI verifies metadata through an actual isolated D-Bus service; desktop widget interaction remains unverified. Explicit seek emits a track-relative MPRIS Seeked signal.
 
 <p align="center"><img src="docs/screens/34-Mini-Player-Dark.jpg" alt="Compact mini player" width="420"></p>
+
+<p align="center"><img src="docs/screens/36-Markers-Dark.jpg" alt="Optional cue markers in expanded waveform" width="100%"></p>
 
 Playback capabilities depend on formats and active settings. Actual physical DAC/output quality and all desktop window-manager combinations have not been verified. Use the operating system to choose an audio device.
 
@@ -78,7 +80,7 @@ Playback capabilities depend on formats and active settings. Actual physical DAC
 
 Onest is embedded. Choose System, Light or Dark, an artwork-derived canvas or calm static pastel presets, and interface scale from 75–200% (limited by window size). Native title bar behavior depends on the desktop.
 
-Click a track to inspect it without interrupting playback, or use its row's play control to begin. Playlist covers and title scroll away; search and sortable headers stay at the top. Use the pencil to rename a playlist, and the cover picker to set and reposition an image. Queue and track details share the right-side panel. Desktop Open With and local file-drop import are available; physical desktop dialogs and drag/drop still need verification.
+Click a track to inspect it without interrupting playback, or use its row's play control to begin. Playlist covers and title scroll away; search and sortable headers stay at the top. Per-view sorting is recalled during the session, so a library sort does not change a playlist’s original order. Duplicate a static or smart playlist from its existing options menu without copying media or changing the queue. Use the pencil to rename a playlist, and the cover picker to set and reposition an image. Queue and track details share the right-side panel. Desktop Open With and local file-drop import are available; physical desktop dialogs and drag/drop still need verification.
 
 | Shortcut | Action |
 | --- | --- |
