@@ -41,7 +41,7 @@ func (a *app) smartPlaylistMatches(rule string) ([]string, time.Duration) {
 		if seen[k] {
 			continue
 		}
-		if v, ok := a.songs[k]; ok && q.matchesWithPlays(v, k, a.Likes[k], a.Stats[k].Plays) {
+		if v, ok := a.songs[k]; ok && q.matchesAppTrack(a, v, k) {
 			a.smartCacheKeys = append(a.smartCacheKeys, k)
 			seen[k] = true
 			if v.Length > 0 && a.smartCacheDuration <= time.Duration(math.MaxInt64)-v.Length {

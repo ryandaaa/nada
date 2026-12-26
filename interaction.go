@@ -10,6 +10,7 @@ import (
 )
 
 type uiState struct {
+	playlistOverviewState
 	drawerState
 	settingsSection    string
 	libraryRemoveRoot  string

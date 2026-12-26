@@ -54,6 +54,7 @@ func (a *app) stateWritesPending() bool {
 }
 func (a *app) prepareFullStateSave() {
 	a.cached = false
+	a.overviewMatchValid = false
 	a.QueueCleared = a.queueEmpty
 	if a.player != nil {
 		a.syncGapless()

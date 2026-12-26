@@ -148,3 +148,24 @@ func BenchmarkNumericSearch100k(b *testing.B) {
 		}
 	}
 }
+
+func TestNumericSearchStatsLookupOnlyWhenNeeded(t *testing.T) {
+	a := newApp("")
+	key := "track"
+	tr := track{Title: "Quiet", Length: 5 * time.Minute}
+	a.Stats = map[string]listenStat{key: {Plays: 9}}
+	for _, raw := range []string{"", "Quiet", "duration:>=5m", "\"plays:9\""} {
+		q := compileLibrarySearch(raw)
+		if q.usesPlays {
+			t.Fatal("unnecessary stats lookup", raw)
+		}
+	}
+	q := compileLibrarySearch("Quiet plays:9")
+	if !q.usesPlays || !q.matchesAppTrack(a, tr, key) {
+		t.Fatal("numeric match lost")
+	}
+	q = compileLibrarySearch("plays:0")
+	if !q.usesPlays || q.matchesAppTrack(a, tr, key) {
+		t.Fatal("play count was not consulted")
+	}
+}

@@ -63,7 +63,7 @@ func (a *app) view(c *ui.Context) {
 		}
 	}
 	w, _ := c.Size()
-	s := screen{a, c, ui.Hex("#e1eaf5"), ui.Hex("#fafbfe"), ui.Hex("#19202b"), ui.Hex("#ffffff"), ui.Hex("#edf0f6"), ui.Hex("#657185"), w < 930}
+	s := screen{a, c, ui.Hex("#e1eaf5"), ui.Hex("#fafbfe"), ui.Hex("#19202b"), ui.Hex("#ffffff"), ui.Hex("#edf0f6"), ui.Hex("#596579"), w < 930}
 	if a.Dark {
 		s.bg, s.paper, s.ink, s.sel, s.soft, s.mut = ui.Hex("#202735"), ui.Hex("#16181d"), ui.Hex("#f1f4fa"), ui.Hex("#29292c"), ui.Hex("#272d38"), ui.Hex("#a6afbd")
 	}
@@ -136,31 +136,30 @@ func (s screen) sidebar() {
 		}
 		if !slim {
 			ui.Row(c).Padding(16, 0, 4, 10).AlignItems(ui.Center).Children(func() {
-				s.text("Playlists").TextColor(s.mut).Grow(1).FontSize(12)
+				s.playlistSidebarHeading()
 				s.button("Add", "", false, func() { s.nav("New playlist") })
 			})
 		}
-		ui.Scroll(c).Grow(1).Basis(0).Children(func() {
-			for _, p := range s.Lists {
-				name := p.Name
-				b := ui.Row(c.Key("list:"+name)).Height(36).AlignItems(ui.Center).Radius(8).Padding(0, 10).OnClick(func() { s.nav("list:" + name) })
-				if slim {
-					b.Justify(ui.Center)
-				}
-				if s.page == "list:"+name {
-					b.Background(s.sel)
-				} else if b.Hovered() {
-					b.Background(s.soft)
-				}
-				b.Children(func() {
-					if slim {
-						ui.Icon(c, symbols["Playlist"]).Size(17, 17).TextColor(s.ink).Tooltip(name)
-					} else {
-						s.text(name).FontSize(12)
-					}
-				})
+		ui.List(c.Key("sidebar-playlists"), &s.sidebarPlaylistList, len(s.Lists), func(i int) {
+			name := s.Lists[i].Name
+			b := ui.Row(c.Key("list:"+name)).Height(36).AlignItems(ui.Center).Radius(8).Padding(0, 10).Label("Open playlist " + name).Focusable().Cursor(ui.CursorPointer).OnClick(func() { s.nav("list:" + name) })
+			if slim {
+				b.Justify(ui.Center)
 			}
-		})
+			if s.page == "list:"+name {
+				b.Background(s.sel)
+			} else if b.Hovered() {
+				b.Background(s.soft)
+			}
+			b.Children(func() {
+				if slim {
+					ui.Icon(c, symbols["Playlist"]).Size(17, 17).TextColor(s.ink).Tooltip(name)
+				} else {
+					s.text(name).FontSize(12)
+				}
+			})
+		}).Grow(1).Basis(0)
+
 		if slim {
 			s.button("Add", "", false, func() { s.nav("New playlist") })
 		}
@@ -197,6 +196,10 @@ func (s screen) content() {
 		}
 		if s.page == telegramCachePage {
 			s.telegramCacheView()
+			return
+		}
+		if s.page == playlistOverviewPage {
+			s.playlistOverview()
 			return
 		}
 		if s.page == "New smart playlist" {

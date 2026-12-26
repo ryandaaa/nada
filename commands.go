@@ -167,6 +167,7 @@ func (a *app) commandResults() []nadaCommand {
 		{"Open Settings", "Ctrl ,", "Settings", func() { a.nav("Settings") }},
 		{"Playback settings", "", "Settings", func() { a.openSettings("Playback") }},
 		{"Keyboard shortcuts", "", "Settings", func() { a.openSettings("Shortcuts") }},
+		{"Browse playlists", "", "Playlist", func() { a.nav(playlistOverviewPage) }},
 		{"New playlist", "", "Add", func() { a.nav("New playlist") }},
 		{"New smart playlist", "", "Add", func() { a.openSmartCreation("") }},
 		{"Import playlist M3U", "", "Import", a.importM3U},
@@ -197,7 +198,7 @@ func (a *app) commandResults() []nadaCommand {
 			a.commandTrackKeys = nil
 			if query.invalid == "" {
 				for _, k := range a.paths {
-					if t, ok := a.songs[k]; ok && query.matchesWithPlays(t, k, a.Likes[k], a.Stats[k].Plays) {
+					if t, ok := a.songs[k]; ok && query.matchesAppTrack(a, t, k) {
 						a.commandTrackKeys = append(a.commandTrackKeys, k)
 						if len(a.commandTrackKeys) >= 12 {
 							break

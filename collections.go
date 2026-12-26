@@ -304,7 +304,7 @@ func (a *app) collectionGroups(kind, query string) []*musicCollection {
 			match := plain && q.matches(track{Title: g.name, Artist: g.artist, Album: g.name}, "", false)
 			if !match {
 				for _, k := range g.tracks {
-					if t, ok := a.songs[k]; ok && q.matchesWithPlays(t, k, a.Likes[k], a.Stats[k].Plays) {
+					if t, ok := a.songs[k]; ok && q.matchesAppTrack(a, t, k) {
 						match = true
 						break
 					}

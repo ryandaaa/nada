@@ -473,7 +473,7 @@ func (a *app) filter() []string {
 			if !ok || a.page == "Liked Songs" && !a.Likes[k] {
 				continue
 			}
-			if q.matchesWithPlays(t, k, a.Likes[k], a.Stats[k].Plays) {
+			if q.matchesAppTrack(a, t, k) {
 				out = append(out, k)
 			}
 		}

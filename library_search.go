@@ -43,8 +43,9 @@ type librarySearchTerm struct {
 }
 
 type librarySearch struct {
-	terms   []librarySearchTerm
-	invalid string
+	terms     []librarySearchTerm
+	invalid   string
+	usesPlays bool
 }
 
 // Fold Unicode independently of the system locale, using a fast ASCII path
@@ -224,6 +225,7 @@ func compileLibrarySearch(input string) librarySearch {
 				return
 			}
 			t.comparison, t.number = cmp, n
+			q.usesPlays = true
 		case searchFormat:
 			t.value = strings.TrimPrefix(t.value, ".")
 			if t.value == "" {
@@ -289,6 +291,17 @@ func (q librarySearch) empty() bool { return q.invalid == "" && len(q.terms) == 
 func (q librarySearch) matches(t track, key string, liked bool) bool {
 	return q.matchesWithPlays(t, key, liked, 0)
 }
+
+// Ordinary text/sort/filter views do not need a playback-stat map
+// lookup for every track. Compile that requirement once with the query.
+func (q librarySearch) matchesAppTrack(a *app, t track, key string) bool {
+	plays := 0
+	if q.usesPlays {
+		plays = a.Stats[key].Plays
+	}
+	return q.matchesWithPlays(t, key, a.Likes[key], plays)
+}
+
 func (q librarySearch) matchesWithPlays(t track, key string, liked bool, plays int) bool {
 	if q.invalid != "" {
 		return false

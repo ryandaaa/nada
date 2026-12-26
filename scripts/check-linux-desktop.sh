@@ -64,6 +64,11 @@ wait_size() {
 }
 if ! wait_size normal; then cat "$WORK/nada.log" >&2; echo 'Initial normal geometry missing' >&2; exit 1; fi
 echo "Native window initially ${width}×${height}"
+# Observational resident set only, including shared mappings. No threshold
+# or claim about physical desktop memory; this is an empty synthetic library.
+sleep 1
+rss=$(ps -o rss= -p "$app" | awk '{print $1}')
+[ -z "$rss" ] || echo "Empty-library process RSS: ${rss} KiB (virtual X11 fixture)"
 timeout 12s xdotool windowactivate --sync "$window"
 # The actual desktop shortcut changes the same visible native window.
 xdotool key --clearmodifiers ctrl+shift+m

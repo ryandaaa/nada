@@ -14,7 +14,7 @@
 
 Built in Go with MyGo. Its interface is native, not a bundled web engine. Local playback needs no online account. New profiles use local artwork only.
 
-**Current source milestone: 0.3.25.** The screenshots use fictitious metadata and bundled photographs. Source checks do not publish installer packages or releases. Hosted GTK/X11 smoke verified native launch, mini resize (1218×785 → 420×220), restoring the original window and normal close. GNOME Wayland behavior still needs a physical test.
+**Current source milestone: 0.3.26.** The screenshots use fictitious metadata and bundled photographs. Source checks do not publish installer packages or releases. Hosted GTK/X11 smoke verified native launch, mini resize (1218×785 → 420×220), restoring the original window and normal close. GNOME Wayland behavior still needs a physical test.
 
 ## Get started
 
@@ -78,9 +78,9 @@ Playback capabilities depend on formats and active settings. Actual physical DAC
   </tr>
 </table>
 
-Onest is embedded. Choose System, Light or Dark, an artwork-derived canvas or calm static pastel presets, and interface scale from 75–200% (limited by window size). Native title bar behavior depends on the desktop.
+Onest is embedded. Choose System, Light or Dark, an artwork-derived canvas or calm static pastel presets, and interface scale from 75–200% (limited by window size). Native title bar behavior depends on the desktop. Light secondary text is slightly deeper, with the sidebar heading adjusted against actual pastel contrast.
 
-Click a track to inspect it without interrupting playback, or use its row's play control to begin. Playlist covers and title scroll away; search and sortable headers stay at the top. Per-view sorting is recalled during the session, so a library sort does not change a playlist’s original order. Duplicate a static or smart playlist from its existing options menu without copying media or changing the queue. Use the pencil to rename a playlist, and the cover picker to set and reposition an image. Cover bitmap sources are downscaled proportionally and cached with a 48 MiB pixel-budget / 24-row LRU cap (not a total process-memory or GPU-texture bound). Local covers, lyrics, metadata artwork and state reads are limited to validated regular files; final symlinks and unsafe/nonregular file types are rejected. Queue and track details share the right-side panel. Desktop Open With and local file-drop import are available; physical desktop dialogs and drag/drop still need verification.
+Click a track to inspect it without interrupting playback, or use its row's play control to begin. Playlist covers and title scroll away; search and sortable headers stay at the top. Per-view sorting is recalled during the session, so a library sort does not change a playlist’s original order. Duplicate a static or smart playlist from its existing options menu without copying media or changing the queue. The Playlists heading opens a responsive virtualized overview, with name/description search and native hover-to-play. Home stays compact; its All playlists link appears only when more lists are hidden. Use the pencil to rename a playlist, and the cover picker to set and reposition an image. Cover bitmap sources are downscaled proportionally and cached with a 48 MiB pixel-budget / 24-row LRU cap. The overview uses a separate bounded 512px thumbnail-source cache (24 MiB / 48 rows, one visible-row worker), for a combined retained source-pixel bound of 72 MiB, not total process-memory/GPU textures. Local covers, lyrics, metadata artwork and state reads are limited to validated regular files; final symlinks and unsafe/nonregular file types are rejected. Queue and track details share the right-side panel. Desktop Open With and local file-drop import are available; physical desktop dialogs and drag/drop still need verification.
 
 | Shortcut | Action |
 | --- | --- |

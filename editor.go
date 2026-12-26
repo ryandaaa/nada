@@ -163,9 +163,14 @@ func (s screen) chooseCover(p *playlist) {
 		s.msg = e.Error()
 	} else if len(files) > 0 {
 		s.playlistCovers.invalidate(files[0])
+		s.invalidatePlaylistOverviewCover(files[0])
 		if s.cover(files[0]) == nil {
 			s.msg = "Choose a regular JPEG or PNG up to 24 MB (8192 px, 25 MP)."
 			return
+		}
+		if p.Cover != files[0] {
+			s.playlistCovers.invalidate(p.Cover)
+			s.invalidatePlaylistOverviewCover(p.Cover)
 		}
 		p.Cover = files[0]
 		p.Offset = .5
@@ -203,7 +208,12 @@ func (s screen) banner(p *playlist) {
 				} else {
 					s.action("Change cover", func() { s.chooseCover(p) })
 					s.action("Reposition", func() { s.positioning = true; s.offset = p.Offset })
-					s.action("Remove cover", func() { p.Cover = ""; s.save() })
+					s.action("Remove cover", func() {
+						s.playlistCovers.invalidate(p.Cover)
+						s.invalidatePlaylistOverviewCover(p.Cover)
+						p.Cover = ""
+						s.save()
+					})
 				}
 			})
 		}
