@@ -186,8 +186,10 @@ func (a *app) mergeTG() {
 		a.setOriginalTrack(k, v)
 	}
 	a.rememberLibrary(time.Now())
+	a.invalidateCollections()
 }
 func (a *app) disconnect() {
+	a.invalidateCollections()
 	a.metadataDraft = metadataDraft{}
 	a.cached = false
 	if strings.HasPrefix(a.Last, "tg:") {

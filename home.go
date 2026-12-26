@@ -18,7 +18,11 @@ func grid(w float32) (int, float32) {
 func (s screen) home() {
 	c := s.c
 	s.smartLinks()
-	s.head("Your playlists")
+	ui.Row(c).AlignItems(ui.Center).Children(func() {
+		s.head("Your playlists")
+		ui.Spacer(c)
+		s.button("Import", "Import playlist", false, s.importM3U)
+	})
 	n, width := grid(s.contentW - 64)
 	_, h := c.Size()
 	width = min(width, h*.54)

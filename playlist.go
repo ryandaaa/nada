@@ -46,6 +46,7 @@ func (s screen) extra() bool {
 	c := s.c
 	if s.page == "New playlist" {
 		s.head("New playlist")
+		s.button("Import", "Import playlist", false, s.importM3U)
 		ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
 			ui.TextInput(c, &s.draft).Font("Onest").Placeholder("Playlist name").TextColor(s.ink).Background(s.soft).Height(42).Grow(1).Radius(12).AutoFocus()
 			s.action("Create", func() {

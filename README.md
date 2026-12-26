@@ -6,7 +6,7 @@ Native desktop player built with Go and MyGo. Onest is embedded. The sidebar wor
 
 ## Debian 13 amd64
 
-For a downloaded package, run `sudo apt install ./nada_0.3.8_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. Use Refresh after adding files.
+For a downloaded package, run `sudo apt install ./nada_0.3.9_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. Use Refresh after adding files.
 
 If building from a checkout, install Go 1.27.3 or later and run
 
@@ -20,6 +20,13 @@ go build -o nada .
 Run `sh packaging/debian.sh` on Debian to build the package in dist. The Linux desktop backend uses GTK 3. Playback uses PulseAudio or ALSA. No web engine is used for the UI.
 
 ## Listening
+
+- Browse Artists and Albums, grouped by artist/album artist (so identically named albums by different artists stay separate); albums use disc/track order when tagged. Search collections or open a group and play its visible tracks. Local artwork only.
+- Import local M3U/M3U8 playlists from Home or New playlist. Export a playlist from its menu. Relative, absolute and local file URI paths are matched only to indexed local tracks. Network URLs and Telegram entries are never fetched or exported; unavailable and duplicate counts are reported.
+- Ctrl+K opens a native searchable command palette, Ctrl+F opens Search, Space (outside text fields) or Ctrl+Space toggles playback, Ctrl+Shift+Left/Right changes tracks, Alt+Left/Right seeks 10 seconds, Ctrl+Up/Down adjusts volume, Ctrl+M mutes, Ctrl+J opens Queue, Ctrl+L opens Now Playing, Ctrl+, opens Settings, F11 toggles immersive mode and Ctrl+Z undoes a recent removal. On macOS the corresponding Command shortcuts are supported.
+- Listening history preserves up to 2,000 playback starts, grouped by local date, with search and an explicit clear action. It is not a listening-time metric.
+- Playback speed from 0.5× to 2×, optional pitch preservation, stereo pan with center reset; MPRIS Rate reflects actual playback rate. No device picker or EQ is simulated.
+
 
 - The music folder is checked every five seconds by a single incremental scanner; unchanged files are not decoded again. Manual Refresh re-reads metadata. Disable automatic watching in Settings. An inaccessible folder retains the last valid index.
 - Home has local smart playlists: Recently added (first indexed), Most played (playback starts since this version), Never played and Recently played. No listening analytics leave Nada.

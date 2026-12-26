@@ -375,20 +375,32 @@ func (s screen) playlistPage() {
 }
 func (s screen) playlistMenu(p *playlist) {
 	c := s.c
-	b := ui.Row(c.Key("playlist-more")).Size(34, 38).Center().Radius(8).Label("Playlist options").Tooltip("Playlist options").Cursor(ui.CursorPointer)
-	if b.Hovered() {
+	m := ui.MenuBase(c.Key("playlist-more"), &s.more)
+	b := m.Trigger.Size(34, 38).Center().Radius(8).Label("Playlist options").Tooltip("Playlist options").Cursor(ui.CursorPointer)
+	if b.Hovered() || m.Open() {
 		b.Background(s.soft)
 	}
 	b.Children(func() { ui.Icon(c, symbols["More"]).Size(17, 17).TextColor(s.ink) })
-	b.PopoverMenuButton(func(m *ui.Menu) {
-		if m.Item("Description").Chosen() {
-			s.descEdit = s.Descriptions[p.Name]
-			s.desc = true
+	m.Popup(func(panel ui.Element) {
+		panel.AttachTo(b, ui.AnchorBottomEnd, ui.AnchorTopEnd).Width(178).Gap(2).Padding(5).Radius(12).Background(s.paper.Mix(s.soft, .7)).Border(1, s.soft.Mix(s.mut, .18)).Shadow(0, 4, 14, 0, ui.RGBA(0, 0, 0, .18))
+		for _, cmd := range []struct {
+			label string
+			run   func()
+		}{
+			{"Description", func() { s.descEdit = s.Descriptions[p.Name]; s.desc = true }},
+			{"Export M3U8", func() { s.exportM3U(p) }},
+			{"Delete", func() { s.removing = true }},
+		} {
+			row := m.Item().Height(36).Label(cmd.label).Radius(8).Padding(0, 12).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+			if row.Highlighted() {
+				row.Background(s.paper)
+			}
+			row.Children(func() { s.text(cmd.label).FontSize(13) })
+			if row.Clicked() {
+				cmd.run()
+			}
 		}
-		if m.Item("Delete").Chosen() {
-			s.removing = true
-		}
-	}, ui.PopoverMenuButtonOptions{At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd})
+	})
 }
 func (s screen) findTracks(adding bool) {
 	prompt := "Search in playlist"

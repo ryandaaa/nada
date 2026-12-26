@@ -330,6 +330,7 @@ func (a *app) commitMetadata() error {
 	if err := a.persistMetadata(next, d.keys); err != nil {
 		return err
 	}
+	a.invalidateCollections()
 	a.finishMetadata()
 	return nil
 }
@@ -369,6 +370,7 @@ func (a *app) resetMetadata() {
 		a.metadataDraft.message = err.Error()
 		return
 	}
+	a.invalidateCollections()
 	a.finishMetadata()
 }
 

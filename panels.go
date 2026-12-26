@@ -177,6 +177,9 @@ func (s screen) trackMetadata(t track, key string) {
 	})
 }
 func (a *app) inspectTrack(k string) {
+	if a.immersive {
+		a.full(false)
+	}
 	t, ok := a.songs[k]
 	if !ok {
 		return

@@ -9,3 +9,10 @@
 - Home removes empty filler cards. Existing native shell preserved.
 - Validation: synthetic silent tagged FLAC/Ogg/MP3, silent PCM, native headless UI tests and screenshots. Physical GNOME/actual audio output not available. Gapless/crossfade not implemented: MyGo EOF callback is too late for sample-contiguous transition; need custom continuous decoder or a carefully managed second player and explicit tests.
 - Next: library navigation by albums/artists, keyboard shortcuts/command palette, M3U import/export, useful queue/history refinements. Investigate true audio transitions after the safe features. No package shipped for this checkpoint.
+
+## Milestone 21 · 0.3.9
+- Artist and album browsing: grouped by album artist/name, disc/track order, native virtualized tiles with bounded local artwork, group search/track inspection/play.
+- M3U / M3U8 import/export: local indexed tracks only, bounded parser, relative/absolute paths, safe destination handling, dedup and skipped-entry counts; native chooser UI requires desktop verification.
+- Ctrl+K command palette with command/track search, keyboard selection and no accidental playback. Focus-aware transport/navigation/volume shortcuts; local 2,000-start listening timeline grouped by date, clear confirmation.
+- Playback speed 0.5–2×, optional pitch preservation and stereo pan; MPRIS Rate range and nonblocking callback dispatch. Tested actual MyGo parameter values, not physical audio output. The isolated DBus session could not start due the sandbox socket restriction; MPRIS Rate has not been verified with a real bus.
+- Next: improve repeat/queue/shuffle semantics, add lossless user-owned playlist backup and useful playback refinements; actual crossfade only if carefully tested. MyGo has no native gapless/device picker/EQ API.

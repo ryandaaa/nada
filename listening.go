@@ -73,6 +73,7 @@ func (s screen) smartLinks() {
 		for _, name := range smartNames {
 			s.option(name, s.page == "smart:"+name, func() { s.nav("smart:" + name) })
 		}
+		s.button("History", "", s.page == "History", func() { s.nav("History") })
 	})
 }
 func smartTitle(page string) string { return strings.TrimPrefix(page, "smart:") }

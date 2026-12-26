@@ -17,6 +17,8 @@ import (
 )
 
 type track struct {
+	AlbumArtist          string
+	Disc, Number         int
 	Gain                 ReplayGain
 	Genre                string
 	Year                 int
@@ -30,11 +32,13 @@ type playlist struct {
 	Offset      float64
 }
 type settings struct {
+	playbackSettings
 	Descriptions                map[string]string
 	MetadataOverrides           map[string]metadataOverride
 	DisableFolderWatch          bool
 	ReplayGainMode              string
 	Stats                       map[string]listenStat
+	History                     []listenEvent
 	QueueCleared                bool
 	Zoom                        float32
 	PanelWidth                  float32
@@ -136,6 +140,9 @@ func readTrack(path string) (t track) {
 		t.Year = m.Year()
 		t.Genre = m.Genre()
 		t.Album = m.Album()
+		t.AlbumArtist = m.AlbumArtist()
+		t.Disc, _ = m.Disc()
+		t.Number, _ = m.Track()
 		t.Gain = parseReplayGain(m.Raw())
 	}
 	if t.Artist == "" {
@@ -266,6 +273,8 @@ func (a *app) filter() []string {
 		if !a.adding && len(p.Songs) > 0 {
 			src = p.Songs
 		}
+	} else if strings.HasPrefix(a.page, collectionsPrefix) {
+		src = a.collectionTracks(a.page)
 	} else if strings.HasPrefix(a.page, "smart:") {
 		src = a.smartTracks(a.page)
 	} else if a.page == "Queue" {
@@ -299,6 +308,9 @@ func (a *app) filter() []string {
 	return out
 }
 func (a *app) nav(page string) {
+	if a.immersive {
+		a.full(false)
+	}
 	a.tg.input = ""
 	a.cached = false
 	a.resetPage()
@@ -376,8 +388,11 @@ func (a *app) start(k string) {
 			}
 		})
 	})
+	a.applyPlaybackControls(p)
 	p.Play()
-	a.recordStart(k, time.Now())
+	now := time.Now()
+	a.recordStart(k, now)
+	a.appendHistory(k, now)
 	a.save()
 }
 func (a *app) play(k string) {

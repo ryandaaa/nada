@@ -10,6 +10,9 @@ import (
 
 type uiState struct {
 	drawerState
+	collectionsState
+	commandState
+	confirmHistory bool
 	metadataEditorState
 	sleepState
 	removed removalUndo
@@ -40,6 +43,7 @@ func init() {
 }
 func (a *app) resetPage() {
 	a.resetEdit()
+	a.confirmHistory = false
 	a.sourceOpen = false
 	a.sleepMenu = false
 	a.pick = ""
@@ -143,6 +147,7 @@ func (s screen) preferences() {
 		if s.ReplayGainMode != "" && s.ReplayGainMode != "Off" && s.Last != "" {
 			s.text("Current track: " + s.songs[s.Last].Gain.status(s.ReplayGainMode)).FontSize(12).TextColor(s.mut)
 		}
+		s.playbackPreferences()
 		s.text("Library").Font("Onest Bold")
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			s.text("Automatically watch music folder").Grow(1)

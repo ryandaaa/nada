@@ -12,7 +12,7 @@ func init() {
 		"Home": "M3 10l9-8 9 8v11h-6v-7H9v7H3Z", "Search": "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
 		"Folder": "M2 6h7l3 3h10v11H2Z", "Queue": "M3 5h16M3 10h11M3 15h8M17 10v9a2 2 0 1 1-2-2h2l4-2",
 		"Chevron": "M6 9l6 6 6-6", "Add": "M4 12h16M12 4v16", "Close": "M6 6l12 12M6 18L18 6", "Repeat": "M4 11V6h16l-3-3M20 13v5H4l3 3", "Shuffle": "M3 6h4l10 12h4l-3-3M3 18h4l10-12h4l-3 3",
-		"Sleep": "M12 22a10 10 0 1 0 0-20a10 10 0 1 0 0 20M12 6v6l4 2", "Pencil": "M4 20l4-1L20 7l-4-4L4 15zM13 6l4 4", "Sort up": "M6 15l6-6 6 6", "Sort down": "M6 9l6 6 6-6", "Playlist": "M4 6h16M4 12h12M4 18h9", "Expand": "M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6", "Remove": "M5 12h14",
+		"Import": "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5", "History": "M3 12a9 9 0 1 1 3 7M3 5v7h7M12 7v5l3 2", "Volume": "M3 9h4l5-5v16l-5-5H3ZM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12", "Command": "M4 5h16v14H4ZM7 9l3 3-3 3m6 0h4", "Sleep": "M12 22a10 10 0 1 0 0-20a10 10 0 1 0 0 20M12 6v6l4 2", "Pencil": "M4 20l4-1L20 7l-4-4L4 15zM13 6l4 4", "Sort up": "M6 15l6-6 6 6", "Sort down": "M6 9l6 6 6-6", "Playlist": "M4 6h16M4 12h12M4 18h9", "Expand": "M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6", "Remove": "M5 12h14",
 	} {
 		symbols[name] = svg(path)
 	}
@@ -32,12 +32,15 @@ func (a *app) view(c *ui.Context) {
 		a.publish()
 	}
 	a.prepare(c)
-	if !a.modal && c.Shortcut(0, ui.KeyEscape) {
+	a.shortcutActions(c)
+	if !a.modal && !a.commandOpen && c.Shortcut(0, ui.KeyEscape) {
 		if a.panel == "Edit metadata" {
 			a.finishMetadata()
 		} else if a.editing {
 			a.editing = false
 			a.msg = ""
+		} else if a.more {
+			a.more = false
 		} else if a.pick != "" {
 			a.pick = ""
 		} else if a.sleepMenu {
@@ -61,6 +64,7 @@ func (a *app) view(c *ui.Context) {
 	s.chrome()
 	if a.immersive {
 		s.stage()
+		s.commands()
 		return
 	}
 	ui.Column(c).Fill().Background(s.bg).Padding(0, panelGap, 0, 14).Children(func() {
@@ -71,6 +75,7 @@ func (a *app) view(c *ui.Context) {
 	})
 	s.removalToast()
 	s.modalView()
+	s.commands()
 }
 
 func (s screen) text(v string) ui.Element {
@@ -111,12 +116,12 @@ func (s screen) sidebar() {
 			}
 		})
 		ui.Column(c).Height(14)
-		for _, v := range []string{"Home", "Search", "Library", "Liked Songs"} {
+		for _, v := range []string{"Home", "Search", "Library", "Artists", "Albums", "Liked Songs"} {
 			label := v
 			if slim {
 				label = ""
 			}
-			s.button(v, label, s.page == v || v == "Home" && strings.HasPrefix(s.page, "smart:"), func() { s.nav(v) })
+			s.button(v, label, s.page == v || collectionParent(s.page) == v || v == "Home" && (strings.HasPrefix(s.page, "smart:") || s.page == "History"), func() { s.nav(v) })
 		}
 		if !slim {
 			ui.Row(c).Padding(16, 0, 4, 10).AlignItems(ui.Center).Children(func() {
@@ -182,6 +187,7 @@ func (s screen) content() {
 					s.button("Folder", "", false, s.folder)
 					s.button("Refresh", "", false, s.reload)
 				}
+				s.button("Command", "", false, s.openCommands)
 				s.button("Theme", "", false, func() { s.Dark = !s.Dark; s.ThemeMode = ""; s.save() })
 			})
 			if s.scanning {
@@ -193,12 +199,19 @@ func (s screen) content() {
 				s.telegram()
 				return
 			}
+			if s.page == "History" {
+				s.historyPage()
+				return
+			}
 			if s.page == "Library" {
 				ui.Row(c).Gap(8).Children(func() {
 					s.sourceDropdown()
 					ui.Spacer(c)
 					s.action("Manage Telegram", func() { s.nav("Telegram") })
 				})
+			}
+			if s.collectionGrid() {
+				return
 			}
 			if s.extra() {
 				return
@@ -220,7 +233,9 @@ func (s screen) content() {
 			if s.source == "Telegram" || s.source == "Local" {
 				title = s.source
 			}
-			s.heading(title)
+			if !s.collectionHeading() {
+				s.heading(title)
+			}
 			ids := s.visible()
 			if len(ids) == 0 && !s.scanning {
 				if len(s.paths) == 0 {
