@@ -83,6 +83,7 @@ func (s screen) playbackSnapshot() (pos, d time.Duration, action string) {
 }
 
 func (s screen) footer() {
+	s.telegramExportView()
 	s.telegramTransferView()
 	c := s.c
 	t := s.songs[s.Last]

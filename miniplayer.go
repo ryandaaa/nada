@@ -302,10 +302,16 @@ func (s screen) miniView() {
 	transfer := miniTelegramStatus(&s.tg)
 	offline := s.Last != "" && s.libraryRootUnavailable(s.Last)
 	status := transfer
+	copying := s.telegramExportJob != nil && !s.telegramExportJob.completed && !s.telegramExportJob.canceled
+	if status == "" && copying {
+		status = "Saving local copy…"
+	}
 	if offline {
 		status = "Music folder offline"
 		if transfer != "" {
 			status = "Offline, " + strings.ToLower(transfer)
+		} else if copying {
+			status = "Offline, saving local copy…"
 		}
 	}
 	shownKey := s.Last
@@ -358,6 +364,12 @@ func (s screen) miniView() {
 				})
 				if transfer != "" {
 					cancel := ui.Row(c.Key("mini-cancel-download")).Size(34, 38).Radius(8).Center().Label("Cancel download").Tooltip("Cancel Telegram download").Cursor(ui.CursorPointer).Focusable().OnClick(func() { s.cancelTelegramTransfer(); s.msg = "Telegram download canceled." })
+					if cancel.Hovered() {
+						cancel.Background(s.soft)
+					}
+					cancel.Children(func() { ui.Icon(c, symbols["Close"]).Size(16, 16).TextColor(s.ink) })
+				} else if copying {
+					cancel := ui.Row(c.Key("mini-cancel-copy")).Size(34, 38).Radius(8).Center().Label("Cancel local copy").Tooltip("Cancel local copy").Cursor(ui.CursorPointer).Focusable().OnClick(s.cancelTelegramExport)
 					if cancel.Hovered() {
 						cancel.Background(s.soft)
 					}

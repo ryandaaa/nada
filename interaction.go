@@ -61,6 +61,10 @@ func (a *app) resetPage() {
 	a.anchor = 0
 }
 func (a *app) prepare(c *ui.Context) {
+	a.pollTelegramExport()
+	if a.telegramExportJob != nil {
+		c.After(100 * time.Millisecond)
+	}
 	a.pollMini(c)
 	a.pollTelegramCacheReview()
 	if a.tg.cacheReviewJob != nil || a.tg.cacheReviewRescan {
@@ -246,6 +250,10 @@ func (s screen) librarySettingsPage() {
 	ui.Text(c, "New or changed audio is indexed automatically. Cached metadata speeds up startup; Refresh re-reads tags. Original files are unchanged.").Font("Onest").FontSize(12).TextColor(s.mut)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() { s.text("Playlist portability").Grow(1); s.action("Import M3U", s.importM3U) })
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() { s.text("Telegram library").Grow(1); s.action("Manage Telegram", func() { s.nav("Telegram") }) })
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		s.text("Scan diagnostics").Grow(1)
+		s.action("Review skipped files", func() { s.nav(libraryDiagnosticsPage) })
+	})
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		s.text("Duplicate review").Grow(1)
 		s.action("Library health", func() { s.nav(libraryHealthPage) })

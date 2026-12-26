@@ -129,6 +129,13 @@ func (s screen) trackMenu(k string) {
 				actions = append(actions, action{"Download for offline", func() { s.downloadTelegramOffline(k) }})
 			} else if s.telegramCachedPath(k) != "" {
 				actions = append(actions, action{"Remove downloaded copy", func() { s.confirmTelegramCacheCopy(k) }})
+				if j := s.telegramExportJob; j != nil && j.source.key == k && !j.completed && !j.canceled {
+					actions = append(actions, action{"Cancel local copy", s.cancelTelegramExport})
+				} else if j == nil {
+					if _, err := s.captureTelegramExport(k); err == nil {
+						actions = append(actions, action{"Save local copy", func() { s.saveTelegramLocalCopy(k) }})
+					}
+				}
 			}
 		}
 		if _, ok := s.trackFile(k); ok {

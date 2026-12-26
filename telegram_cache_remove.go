@@ -178,6 +178,7 @@ func (a *app) handleCacheRemoval(ev tdEvent) {
 		delete(t.cache, key)
 		affected = append(affected, key)
 	}
+	a.cancelTelegramExportIfStale()
 	a.invalidateWaveformTracks(affected, nil)
 	persisted := a.telegramPersist()
 	t.cacheRemove = nil

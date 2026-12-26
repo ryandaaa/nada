@@ -183,6 +183,10 @@ func (s screen) content() {
 			ui.Row(c).Margin(8, 18, 0).Padding(10, 12).Radius(10).Background(s.soft).AlignItems(ui.Center).Gap(8).Label("Settings recovery warning").Children(func() { ui.Text(c, s.stateStore.warning).Font("Onest").FontSize(13).TextColor(s.ink).Grow(1).Basis(0) })
 		}
 
+		if s.page == libraryDiagnosticsPage {
+			s.libraryScanDiagnosticsView()
+			return
+		}
 		if s.page == libraryHealthPage {
 			s.libraryHealthView()
 			return
@@ -245,9 +249,7 @@ func (s screen) content() {
 				return
 			}
 			if s.page == "Library" {
-				if s.unsupportedAudio > 0 {
-					s.text(fmt.Sprintf("%d files skipped: unsupported codec or invalid audio.", s.unsupportedAudio)).FontSize(12).TextColor(s.mut)
-				}
+				s.libraryScanDiagnosticsLink()
 				ui.Row(c).Gap(8).Children(func() {
 					s.sourceDropdown()
 					s.libraryBrowseMenu()

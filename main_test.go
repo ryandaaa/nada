@@ -13,7 +13,14 @@ import (
 
 func TestLibrary(t *testing.T) {
 	root := t.TempDir()
-	for _, name := range []string{"Drift.WAV", "After Hours.mp3", "Stillwater.flac", "skip.txt"} {
+	// Navigation/search needs playable rows, not zero-byte placeholders.
+	// The codec integration tests separately exercise real MP3 and FLAC.
+	for _, name := range []string{"Drift.WAV", "After Hours.wav", "Stillwater.wav"} {
+		if err := os.WriteFile(filepath.Join(root, name), silence(), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"invalid.mp3", "invalid.flac", "skip.txt"} {
 		if err := os.WriteFile(filepath.Join(root, name), nil, 0600); err != nil {
 			t.Fatal(err)
 		}

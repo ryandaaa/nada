@@ -205,7 +205,7 @@ func (a *app) removeConfiguredLibraryRoot(path string) bool {
 	}
 	for k := range a.explicitTracks {
 		if withinRoot(removed, k) && !loose[k] {
-			delete(a.explicitTracks, k)
+			a.forgetExplicitTrack(k)
 		}
 	}
 	a.Root = roots[0]

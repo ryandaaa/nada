@@ -83,6 +83,7 @@ func (a *app) connect() {
 		t.note = e.Error()
 		return
 	}
+	a.cancelTelegramExport()
 	*t = tgState{client: cl, state: "Connecting", api: api, hash: os.Getenv("NADA_API_HASH"), key: os.Getenv("NADA_DB_KEY"), files: map[string]int{}, cache: map[string]string{}, tracks: map[string]track{}}
 	go func() {
 		defer cl.destroy(cl.id)
@@ -148,12 +149,15 @@ func (a *app) handleTD(ev tdEvent) {
 		return
 	case "updateAuthorizationState":
 		t.state = strings.TrimPrefix(ev.Authorization.Type, "authorizationState")
+		if t.state != "Ready" {
+			a.cancelTelegramExport()
+		}
 		t.input = ""
 		t.note = ""
 		switch t.state {
 		case "WaitTdlibParameters":
 			dir := filepath.Join(a.dir, "telegram")
-			cl.request("setTdlibParameters", "params", object{"api_id": t.api, "api_hash": t.hash, "database_directory": dir, "files_directory": filepath.Join(dir, "cache"), "database_encryption_key": t.key, "use_file_database": true, "use_message_database": true, "use_chat_info_database": true, "use_secret_chats": false, "system_language_code": "en", "device_model": "Nada Desktop", "application_version": "0.3.22"})
+			cl.request("setTdlibParameters", "params", object{"api_id": t.api, "api_hash": t.hash, "database_directory": dir, "files_directory": filepath.Join(dir, "cache"), "database_encryption_key": t.key, "use_file_database": true, "use_message_database": true, "use_chat_info_database": true, "use_secret_chats": false, "system_language_code": "en", "device_model": "Nada Desktop", "application_version": "0.3.23"})
 		case "Ready":
 			a.telegramReady()
 		case "Closed":
@@ -192,6 +196,7 @@ func (a *app) mergeTG() {
 	a.invalidateCollections()
 }
 func (a *app) disconnect() {
+	a.cancelTelegramExport()
 	a.cancelTelegramCacheReview()
 	a.stopTelegramAutoWatch()
 	a.cancelCrossfade()

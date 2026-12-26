@@ -102,6 +102,7 @@ func main() {
 	}
 	a.cancelHealthScan()
 	a.stopOnlineArt()
+	a.stopTelegramExport()
 	a.cancelTelegramCacheReview()
 	a.cancelTelegramTransfer()
 	a.cancelTelegramSync()

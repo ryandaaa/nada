@@ -592,7 +592,7 @@ func BenchmarkMultipleLibraryRootsAggregate33(b *testing.B) {
 		index := make(libraryIndex, n/len(roots))
 		for i := 0; i < n/len(roots); i++ {
 			key := filepath.Join(root, fmt.Sprintf("track-%06d.wav", i))
-			index[key] = indexedTrack{track: track{Title: fmt.Sprintf("Fictional recording %06d", i)}}
+			index[key] = indexedTrack{track: track{Title: fmt.Sprintf("Fictional recording %06d", i), Length: time.Second}}
 		}
 		indexes[root] = index
 		statuses = append(statuses, libraryRootStatus{Root: root, Available: true, Tracks: len(index)})

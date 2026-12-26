@@ -419,6 +419,7 @@ func (a *app) telegramBindAccount(id int64) {
 		t.note = "Telegram did not return a valid account identifier."
 		return
 	}
+	a.cancelTelegramExport()
 	t.accountID = id
 	catalog, err := loadTGCatalog(a.dir, t.key, id)
 	t.catalog = catalog
@@ -645,6 +646,9 @@ func (a *app) telegramApplyAudio(m tdSyncMessage) (key string, accepted, added, 
 	}
 	a.telegramRememberCache(key, &record, v.Audio.Local)
 	t.catalog.Records[key] = record
+	if j := a.telegramExportJob; j != nil && j.source.key == key {
+		a.cancelTelegramExportIfStale()
+	}
 	t.files[key] = v.Audio.ID
 	t.tracks[key] = record.Track
 	return key, true, !exists, exists && old != record
@@ -909,6 +913,9 @@ func (a *app) telegramHandlePlayback(ev tdEvent) {
 		return
 	}
 	t.catalog.Records[key] = record
+	if j := a.telegramExportJob; j != nil && j.source.key == key {
+		a.cancelTelegramExportIfStale()
+	}
 	persisted := a.telegramPersist()
 	a.completeTelegramTransfer(key, persisted)
 }
@@ -1039,6 +1046,7 @@ func (a *app) cancelTelegramTransfer() {
 // page when an already-sent request finishes. The stale tagged response
 // will be consumed without changing the catalog or sending more requests.
 func (a *app) cancelTelegramSync() {
+	a.cancelTelegramExport()
 	a.cancelCacheRemoval()
 	a.cancelTelegramCacheReview()
 	a.stopTelegramAutoWatch()

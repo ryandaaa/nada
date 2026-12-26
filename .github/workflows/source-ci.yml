@@ -35,7 +35,7 @@ jobs:
       - name: Runtime libraries for headless UI and audio fixtures
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y libgtk-3-0t64 libepoxy0 libharfbuzz0b libx11-6 libxkbcommon0 libfontconfig1 libgl1 libegl1 libasound2t64 libpulse0 ffmpeg dbus-daemon
+          sudo apt-get install --no-install-recommends -y libgtk-3-0t64 libepoxy0 libharfbuzz0b libx11-6 libxkbcommon0 libfontconfig1 libgl1 libegl1 libasound2t64 libpulse0 ffmpeg dbus-daemon xvfb xauth xdotool openbox libgl1-mesa-dri
       - name: Verify dependencies
         run: |
           go mod download
@@ -54,12 +54,14 @@ jobs:
           runtime=$(mktemp -d "$RUNNER_TEMP/nada-dbus.XXXXXX")
           trap 'rm -rf "$runtime"' EXIT
           XDG_RUNTIME_DIR="$runtime" dbus-run-session -- env NADA_TEST_DBUS=1 go test -mod=readonly -count=1 -timeout 2m -run '^TestMPRIS$' .
+      - name: Native GTK desktop smoke (virtual X11)
+        run: sh scripts/check-linux-desktop.sh
       - name: Focused race checks
         env:
           CGO_ENABLED: '1'
         run: >-
           go test -mod=readonly -race -count=1 -timeout 8m
-          -run '^(TestSpectrum|TestABLoop|TestStateWriter|TestAppBackgroundPersistence|TestAppWriterTransactionalRollback|TestGapless|TestLibraryWatcher|TestLibraryIndex|TestApplyWatchResult|TestMetadataIndexCache|TestLibraryHealth|TestMultiRoot|TestMultipleLibraryRoots|TestRootIdentity|TestOfflineRoot|TestQueuePlaylist|TestTelegramCache|TestOnlineArt|TestMini|TestNumeric|TestCommand|TestSmart)' .
+          -run '^(TestSpectrum|TestABLoop|TestStateWriter|TestAppBackgroundPersistence|TestAppWriterTransactionalRollback|TestGapless|TestLibraryWatcher|TestLibraryIndex|TestApplyWatchResult|TestMetadataIndexCache|TestLibraryHealth|TestMultiRoot|TestMultipleLibraryRoots|TestRootIdentity|TestOfflineRoot|TestQueuePlaylist|TestTelegramCache|TestOnlineArt|TestMini|TestNumeric|TestCommand|TestSmart|TestTelegramExport|TestLibraryDiagnostics)' .
 
   build:
     name: Source build (${{ matrix.target }})

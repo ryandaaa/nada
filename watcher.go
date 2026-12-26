@@ -31,6 +31,8 @@ type libraryWatchRequest struct {
 
 type libraryWatchResult struct {
 	unsupported             int
+	diagnostics             libraryScanDiagnostics
+	lookupLocal             func(string) (indexedTrack, bool)
 	root                    string
 	roots                   []string
 	rootStatuses            []libraryRootStatus
@@ -69,12 +71,9 @@ func musicFile(path string) bool {
 // replaced during parsing keep their previous index entry until a later poll.
 
 func publishableTrack(path string, t track) bool {
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".aif", ".aiff", ".aifc", ".m4a":
-		return t.Length > 0
-	default:
-		return true
-	}
+	// A guessed title/extension is not a playable audio file. readTrack
+	// sets Length only after the actual decoder reports valid frames.
+	return musicFile(path) && t.Length > 0
 }
 func updateLibraryIndex(ctx context.Context, root string, prior libraryIndex, force bool, read func(string) track) (libraryIndex, libraryWatchResult) {
 	return updateLibraryIndexLimited(ctx, root, prior, force, read, metadataIndexMaxEntries)
@@ -116,7 +115,7 @@ func updateLibraryIndexLimited(ctx context.Context, root string, prior libraryIn
 		if walkErr != nil {
 			return walkErr
 		}
-		if !d.Type().IsRegular() || !musicFile(path) {
+		if !d.Type().IsRegular() || !libraryAudioCandidate(path) {
 			return nil
 		}
 		candidates++
@@ -148,7 +147,12 @@ func updateLibraryIndexLimited(ctx context.Context, root string, prior libraryIn
 			next[key] = old
 			return nil
 		}
-		t := read(path)
+		var t track
+		// Recognized-but-unsupported extensions are counted by name/stat;
+		// never read their bytes and never guess their actual codec.
+		if musicFile(path) {
+			t = read(path)
+		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -297,12 +301,21 @@ func aggregateLibraryWatchResult(request libraryWatchRequest, roots []string, pr
 	slices.Sort(oldRoots)
 	old := aggregateLibraryIndexes(oldRoots, prior)
 	current := aggregateLibraryIndexes(roots, next)
+	// Inspect the exact immutable per-root scan entry for an explicitly
+	// opened path, even beyond the bounded diagnostics list. The worker
+	// already retains these indexes; no extra rejected-path map is made.
+	result.lookupLocal = func(key string) (indexedTrack, bool) {
+		for _, root := range roots {
+			if row, ok := next[root][key]; ok {
+				return row, true
+			}
+		}
+		return indexedTrack{}, false
+	}
 	for key, row := range current {
 		if publishableTrack(key, row.track) {
 			result.paths = append(result.paths, key)
 			result.songs[key] = row.track
-		} else {
-			result.unsupported++
 		}
 		if previous, ok := old[key]; !ok {
 			result.added = append(result.added, key)
@@ -315,6 +328,8 @@ func aggregateLibraryWatchResult(request libraryWatchRequest, roots []string, pr
 			result.removed = append(result.removed, key)
 		}
 	}
+	result.diagnostics = collectLibraryScanDiagnostics(roots, next, statuses, libraryDiagnosticLimit)
+	result.unsupported = result.diagnostics.Total
 	slices.Sort(result.paths)
 	slices.Sort(result.added)
 	slices.Sort(result.updated)
@@ -442,9 +457,9 @@ func (w *libraryWatcher) scanRoots(ctx context.Context, request libraryWatchRequ
 		for key, row := range previous {
 			if publishableTrack(key, row.track) {
 				status.Tracks++
-			} else {
-				status.Unsupported++
 			}
+			// Unavailable roots retain playable metadata but do not claim
+			// a current skipped-file count.
 		}
 		statuses = append(statuses, status)
 	}

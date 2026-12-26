@@ -16,6 +16,7 @@ const maxExplicitFiles = 256
 type openedFiles struct {
 	keys    []string
 	tracks  map[string]track
+	infos   map[string]os.FileInfo
 	skipped int
 }
 
@@ -44,7 +45,7 @@ func resolveAudioArgs(args []string, wd string) (files []string, folder string) 
 	return uniqueQueueKeys(files), folder
 }
 func indexExplicitFiles(paths []string) openedFiles {
-	result := openedFiles{tracks: map[string]track{}}
+	result := openedFiles{tracks: map[string]track{}, infos: map[string]os.FileInfo{}}
 	unique := uniqueQueueKeys(paths)
 	result.skipped = max(0, len(unique)-maxExplicitFiles)
 	for _, k := range unique[:min(len(unique), maxExplicitFiles)] {
@@ -54,19 +55,54 @@ func indexExplicitFiles(paths []string) openedFiles {
 			continue
 		}
 		t := readTrack(k)
-		if t.Length <= 0 {
+		after, err := os.Stat(k)
+		if t.Length <= 0 || err != nil || !sameTrackFile(st, after) {
 			result.skipped++
 			continue
 		}
 		result.keys = append(result.keys, k)
 		result.tracks[k] = t
+		result.infos[k] = after
 	}
 	return result
 }
-func (a *app) mergeExplicitFiles() {
+func (a *app) forgetExplicitTrack(key string) {
+	delete(a.explicitTracks, key)
+	delete(a.explicitTrackInfo, key)
+}
+func (a *app) mergeExplicitFiles(result libraryWatchResult) {
+	if len(a.explicitTracks) > 0 && a.explicitTrackInfo == nil {
+		a.explicitTrackInfo = map[string]os.FileInfo{}
+	}
 	for k, t := range a.explicitTracks {
-		if stat, err := os.Stat(k); err != nil || !stat.Mode().IsRegular() {
-			delete(a.explicitTracks, k)
+		watched := a.libraryRootForPath(k) != ""
+		if watched && a.libraryRootUnavailable(k) {
+			// Never stat a retargeted/unavailable configured location.
+			continue
+		}
+		if watched && result.lookupLocal != nil {
+			row, scanned := result.lookupLocal(k)
+			if scanned && publishableTrack(k, row.track) {
+				// Use fresh scan metadata, including for any separately
+				// retained loose reference to this file.
+				a.explicitTracks[k] = row.track
+				a.explicitTrackInfo[k] = row.info
+				continue
+			}
+			info, err := os.Stat(k)
+			if err != nil || !info.Mode().IsRegular() || !sameTrackFile(a.explicitTrackInfo[k], info) ||
+				(scanned && (row.info == nil || sameTrackFile(row.info, info))) {
+				// Known rejected version, missing file, or stale explicit
+				// metadata. Never reinsert it as a playable library row.
+				a.forgetExplicitTrack(k)
+				continue
+			}
+			// The file currently matches a successful explicit decoder
+			// open, not the rejected version observed by the watcher (or
+			// it was created after the walk). Preserve this newer valid
+			// selection until the next complete scan catches up.
+		} else if stat, err := os.Stat(k); err != nil || !stat.Mode().IsRegular() {
+			a.forgetExplicitTrack(k)
 			continue
 		}
 		if _, ok := a.songs[k]; !ok {
@@ -89,9 +125,13 @@ func (a *app) applyOpenedFiles(result openedFiles, play bool) {
 	if a.explicitTracks == nil {
 		a.explicitTracks = map[string]track{}
 	}
+	if a.explicitTrackInfo == nil {
+		a.explicitTrackInfo = map[string]os.FileInfo{}
+	}
 	for _, k := range result.keys {
 		t := result.tracks[k]
 		a.explicitTracks[k] = t
+		a.explicitTrackInfo[k] = result.infos[k]
 		if !slices.Contains(a.paths, k) {
 			a.paths = append(a.paths, k)
 		}

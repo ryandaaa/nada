@@ -66,6 +66,7 @@ type settings struct {
 	Position                    time.Duration
 }
 type app struct {
+	telegramExportState
 	miniPlayerState
 	spectrumPlaybackState
 	smartPlaylistState
@@ -109,11 +110,13 @@ type app struct {
 	generation                         int
 	watcher                            *libraryWatcher
 	explicitTracks                     map[string]track
+	explicitTrackInfo                  map[string]os.FileInfo
 	openingFiles                       bool
 	pendingOpen                        []string
 	pendingOpenPlay                    bool
 	scanning                           bool
 	unsupportedAudio                   int
+	scanDiagnostics                    libraryScanDiagnostics
 	libraryRootStatuses                []libraryRootStatus
 }
 
@@ -335,7 +338,10 @@ func (a *app) applyWatchResult(result libraryWatchResult) {
 	a.paths = result.paths
 	a.songs = result.songs
 	a.unsupportedAudio = result.unsupported
-	a.mergeExplicitFiles()
+	a.scanDiagnostics = result.diagnostics
+	a.scanDiagnostics.Items = slices.Clone(result.diagnostics.Items)
+	a.scanDiagnostics.UnavailableRoots = slices.Clone(result.diagnostics.UnavailableRoots)
+	a.mergeExplicitFiles(result)
 	a.applyMetadataOverrides()
 	a.mergeTG()
 	if _, ok := a.songs[a.Last]; !ok && !strings.HasPrefix(a.Last, "tg:") && !a.libraryRootUnavailable(a.Last) {

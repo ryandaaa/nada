@@ -18,8 +18,9 @@ import (
 )
 
 const (
+	// Keep the cache filename stable; the JSON version handles migrations.
 	metadataIndexFilename   = "library-index-v1.json"
-	metadataIndexVersion    = 1
+	metadataIndexVersion    = 2
 	metadataIndexMaxBytes   = 64 << 20
 	metadataIndexMaxEntries = 100000
 	metadataIndexMaxText    = 16 << 10
@@ -65,7 +66,7 @@ func metadataIndexRoot(root string) (logical, resolved string, err error) {
 func metadataIndexLocal(path string) bool {
 	return len(path) > 0 && len(path) <= metadataIndexMaxText && utf8.ValidString(path) &&
 		!strings.ContainsRune(path, 0) && filepath.IsLocal(filepath.FromSlash(path)) &&
-		filepath.ToSlash(filepath.Clean(filepath.FromSlash(path))) == path && musicFile(path)
+		filepath.ToSlash(filepath.Clean(filepath.FromSlash(path))) == path && libraryAudioCandidate(path)
 }
 func metadataIndexTrackValid(t track) bool {
 	if t.Length < 0 {
@@ -171,7 +172,7 @@ func readLibraryIndexDisk(filename, root string) (metadataIndexDisk, error) {
 	if dec.Decode(new(any)) != io.EOF || dec.InputOffset() > metadataIndexMaxBytes {
 		return metadataIndexDisk{}, errors.New("invalid trailing library cache data")
 	}
-	if disk.Version != metadataIndexVersion || disk.Root != logical || len(disk.Entries) > metadataIndexMaxEntries ||
+	if (disk.Version != 1 && disk.Version != metadataIndexVersion) || disk.Root != logical || len(disk.Entries) > metadataIndexMaxEntries ||
 		!filepath.IsAbs(disk.ResolvedRoot) || cleanLibraryRoot(disk.ResolvedRoot) != disk.ResolvedRoot ||
 		len(disk.RootIdentity) > 256 || strings.ContainsRune(disk.RootIdentity, 0) {
 		return metadataIndexDisk{}, errors.New("library cache schema or root mismatch")
@@ -215,6 +216,13 @@ func (disk metadataIndexDisk) index(root string, offline bool) (libraryIndex, er
 		}
 		info, ok := metadataIndexStat(handle, record.Path, dirs)
 		if !ok || info.Size() != record.Size || !info.ModTime().Equal(record.Modified) || info.Mode() != record.Mode {
+			continue
+		}
+		// Old schema admitted zero-duration MP3/WAV/OGG/FLAC entries
+		// regardless of decoder success. Revalidate those once, without
+		// dropping the cache's root identity or rereading valid audio.
+		if disk.Version < metadataIndexVersion && musicFile(key) && record.Track.Length <= 0 {
+			out[key] = indexedTrack{track: record.Track}
 			continue
 		}
 		out[key] = indexedTrack{info: info, track: record.Track}
