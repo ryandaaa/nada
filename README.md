@@ -2,11 +2,11 @@
 
 Native desktop player built with Go and MyGo. Onest is embedded. The sidebar wordmark and launcher initial are custom SVG outlines.
 
-![Nada home](docs/screens/12-One.png)
+![Nada home](docs/screens/13-Dark.png)
 
 ## Debian 13 · amd64
 
-For a downloaded package, run `sudo apt install ./nada_0.3.0_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. Use Refresh after adding files.
+For a downloaded package, run `sudo apt install ./nada_0.3.1_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. Use Refresh after adding files.
 
 If building from a checkout, install Go 1.27.3 or later and run
 
@@ -23,6 +23,7 @@ Run `sh packaging/debian.sh` on Debian to build the package in dist. The Linux d
  
 - Settings controls theme and interface scaling. Small windows cap zoom to keep controls accessible. Native title bar colors depend on desktop support.
 - Selecting a track opens Now Playing. Queue shares the right panel. Press Escape to exit fullscreen.
+- Now Playing prefers embedded art. Without it, the panel selects one of six bundled photographs and can fetch a cached Picsum replacement by numeric ID. No track details are sent for panel photos. Local only keeps the bundled photos.
 - Fullscreen online artwork is enabled by default. It sends artist and title to iTunes Search, then uses a numeric Picsum seed if needed. Images are cached locally. Choose Settings → Local only to disable lookups.
 
 - Search reads track title, artist and album. Local formats are MP3, FLAC, Ogg Vorbis and WAV. File names provide a fallback for missing tags.
@@ -58,3 +59,14 @@ Open Library → Manage Telegram → Connect Telegram, authenticate, then select
 - NADA_TEST_DBUS=1 enables the MPRIS test inside an isolated session bus. For example, run `dbus-run-session -- env NADA_TEST_DBUS=1 go test -run TestMPRIS .`.
 
 [Milestone gallery](docs/screens) contains historical renders. 06-Light and 06-Dark show the current wordmark. Cover photos in the demo are from Unsplash [night](https://images.unsplash.com/photo-1519608487953-e999c86e7455), [road](https://images.unsplash.com/photo-1500530855697-b586d89ba3ee) and [forest](https://images.unsplash.com/photo-1441974231531-c6227db76b6e). Font and dependency notices are in fonts/OFL.txt and licenses/.
+
+## Offline artwork
+
+The bundled photographs are from Unsplash. Original sources follow.
+
+- https://images.unsplash.com/photo-1441974231531-c6227db76b6e
+- https://images.unsplash.com/photo-1464822759023-fed622ff2c3b
+- https://images.unsplash.com/photo-1470770841072-f978cf4d019e
+- https://images.unsplash.com/photo-1500530855697-b586d89ba3ee
+- https://images.unsplash.com/photo-1518837695005-2083093ee35b
+- https://images.unsplash.com/photo-1519608487953-e999c86e7455

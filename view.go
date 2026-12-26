@@ -64,6 +64,9 @@ func (s screen) text(v string) ui.Element {
 func (s screen) head(v string) { s.text(v).Font("Onest Bold").FontSize(22) }
 func (s screen) button(name, label string, active bool, fn func()) {
 	b := ui.Row(s.c.Key(name + label)).Height(38).Radius(8).Padding(10).Gap(9).AlignItems(ui.Center).Label(name).Tooltip(name).Cursor(ui.CursorPointer).Focusable().OnClick(fn)
+	if label == "" {
+		b.Justify(ui.Center)
+	}
 	if active {
 		b.Background(s.sel)
 	} else if b.Hovered() {
@@ -84,7 +87,7 @@ func (s screen) sidebar() {
 		w = 58
 	}
 	ui.Column(c).Width(w).Padding(20, 14, 0, 0).Children(func() {
-		ui.Row(c).Height(45).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Height(45).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 			if !slim {
 				ui.Image(c, wordmark).Size(78, 27).Margin(0, 0, 0, 9).TextColor(s.ink).Label("Nada")
 				ui.Column(c).Grow(1)
@@ -92,7 +95,7 @@ func (s screen) sidebar() {
 			if !s.compact {
 				s.button("Sidebar", "", false, func() { s.Slim = !s.Slim; s.save() })
 			} else {
-				ui.Image(c, monogram).Size(24, 23).Margin(0, 0, 0, 7).TextColor(s.ink).Label("Nada")
+				ui.Image(c, monogram).Size(24, 23).TextColor(s.ink).Label("Nada")
 			}
 		})
 		ui.Column(c).Height(22)
@@ -113,6 +116,9 @@ func (s screen) sidebar() {
 			for _, p := range s.Lists {
 				name := p.Name
 				b := ui.Row(c.Key("list:"+name)).Height(36).AlignItems(ui.Center).Radius(8).Padding(0, 10).OnClick(func() { s.nav("list:" + name) })
+				if slim {
+					b.Justify(ui.Center)
+				}
 				if s.page == "list:"+name {
 					b.Background(s.sel)
 				} else if b.Hovered() {
@@ -120,7 +126,7 @@ func (s screen) sidebar() {
 				}
 				b.Children(func() {
 					if slim {
-						ui.Icon(c, symbols["Playlist"]).TextColor(s.ink).Tooltip(name)
+						ui.Icon(c, symbols["Playlist"]).Size(17, 17).TextColor(s.ink).Tooltip(name)
 					} else {
 						s.text(name).FontSize(12)
 					}
@@ -135,7 +141,7 @@ func (s screen) sidebar() {
 }
 func (s screen) content() {
 	c := s.c
-	ui.Column(c).Grow(1).Basis(0).Background(s.paper).Radius(0, 0, 23, 23).Clip().Children(func() {
+	ui.Column(c).Grow(1).Basis(0).Background(s.paper).Radius(23).Clip().Children(func() {
 		if s.page == "Settings" {
 			s.preferences()
 			return
@@ -145,7 +151,7 @@ func (s screen) content() {
 			return
 		}
 		ui.Column(c).Grow(1).Basis(0).Padding(20, 32, 10).Gap(16).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
+			ui.Row(c).Margin(0, -8, 0, 0).AlignItems(ui.Center).Gap(10).Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Gap(5).Grow(1).Basis(0).Height(45).Padding(0, 16).Background(s.soft).Radius(24).Children(func() {
 					ui.Icon(c, symbols["Search"]).Size(18, 18).TextColor(s.mut)
 					input := ui.TextInput(c.Key("search:"+s.page), &s.query).Label("Search music").Placeholder("Search songs, artists, albums").Font("Onest").TextColor(s.ink).Grow(1).Background(s.soft).BorderWidth(0)

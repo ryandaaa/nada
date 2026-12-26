@@ -112,7 +112,7 @@ func (s screen) preferences() {
 		})
 		s.text(fmt.Sprintf("Effective scale %.0f%% · limited by window size", 100*c.Zoom())).TextColor(s.mut)
 		s.text("Fullscreen backgrounds").Font("Onest Bold")
-		s.text("Online lookup shares artist and track title with iTunes. Picsum receives a numeric seed.").FontSize(12).TextColor(s.mut)
+		s.text("Fullscreen shares title and artist with iTunes. Picsum receives only a number.").FontSize(12).TextColor(s.mut)
 		ui.Row(c).Gap(8).Children(func() {
 			s.option("Online", !s.NoOnlineArt, func() { s.NoOnlineArt = false; s.save() })
 			s.option("Local only", s.NoOnlineArt, func() { s.NoOnlineArt = true; s.save() })

@@ -10,6 +10,8 @@ import (
 )
 
 type drawerState struct {
+	stock, remoteStock   [len(stockIDs)]ui.ImageSource
+	requested            [len(stockIDs)]bool
 	resizing             bool
 	queueList, lyricList ui.ListState
 	lineIndex            int
@@ -29,7 +31,7 @@ func (s screen) workspace() {
 	if size == 0 {
 		size = 342
 	}
-	size = min(max(296, size), min(500, avail-12))
+	size = min(max(296, size), min(500, avail-6))
 	dock := avail-size > 665
 	s.contentW = avail
 	if dock {
@@ -45,7 +47,7 @@ func (s screen) workspace() {
 			host.Absolute().Right(0).Top(0).HeightPercent(100)
 		}
 		host.Children(func() {
-			grip := ui.Column(c).Width(12).Cursor(ui.CursorResizeEW)
+			grip := ui.Column(c).Width(6).Cursor(ui.CursorResizeEW)
 			if dx, _, ok := grip.Dragged(); ok {
 				s.PanelWidth = max(296, min(500, size-dx))
 				s.resizing = true
@@ -57,7 +59,7 @@ func (s screen) workspace() {
 				s.PanelWidth = 342
 				s.save()
 			}
-			box := ui.Column(c).Width(size-12).Shrink(0).Background(s.paper).Radius(0, 0, 22, 22).Padding(20).Gap(14)
+			box := ui.Column(c).Width(size - 6).Shrink(0).Background(s.paper).Radius(23).Padding(20).Gap(14)
 			if !dock {
 				box.Shadow(-2, 2, 12, 0, ui.RGBA(0, 0, 0, .16))
 			}
@@ -72,49 +74,81 @@ func (s screen) workspace() {
 				case "Lyrics":
 					s.lyricView()
 				default:
-					s.nowPlaying(size - 52)
+					s.nowPlaying(size - 46)
 				}
 			})
 		})
 	})
 }
 func (s screen) nowPlaying(width float32) {
+	c := s.c
 	t := s.songs[s.Last]
 	if t.Title == "" {
 		s.text("Nothing playing")
 		return
 	}
-	ui.Scroll(s.c).Grow(1).Basis(0).Gap(12).Children(func() {
-		if s.artwork != nil {
-			ui.Image(s.c, s.artwork).Size(width, width).Fit(ui.Cover).Radius(15).OnClick(func() { s.full(true) })
-		}
-		ui.Row(s.c).AlignItems(ui.Center).Children(func() {
-			ui.Column(s.c).Grow(1).Basis(0).Gap(3).Children(func() { s.head(t.Title); s.text(t.Artist).TextColor(s.mut) })
-			s.heart(s.Last)
+	art := s.artwork
+	if art == nil {
+		art = s.sleeve(t, true)
+	}
+	ui.Scroll(c.Key("sleeve:" + s.Last)).Grow(1).Basis(0).Gap(16).Children(func() {
+		ui.Image(c, art).Size(width, width).Fit(ui.Cover).Radius(17).Cursor(ui.CursorPointer).Label("Fullscreen artwork").OnClick(func() { s.full(true) })
+		ui.Column(c).Gap(5).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+				ui.Text(c, t.Title).Font("Onest Bold").FontSize(23).TextColor(s.ink).Grow(1).Basis(0)
+				s.heart(s.Last)
+			})
+			info := []string{}
+			for _, v := range []string{t.Artist, t.Album, t.Genre} {
+				if v != "" {
+					info = append(info, v)
+				}
+			}
+			if t.Year > 0 {
+				info = append(info, strconv.Itoa(t.Year))
+			}
+			ui.Text(c, strings.Join(info, "  ·  ")).Font("Onest").FontSize(14).TextColor(s.mut)
+			if t.Quality != "" {
+				s.text(t.Quality).FontSize(12).TextColor(s.mut)
+			}
 		})
-		ui.Row(s.c).Gap(6).Children(func() {
-			s.action("Add to playlist", func() { s.openPicker(s.Last) })
+		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+			add := ui.Row(c).Height(44).Grow(1).Basis(0).Radius(22).Gap(8).Center().Background(s.ink).Label("Add to playlist").Cursor(ui.CursorPointer).Focusable().OnClick(func() { s.openPicker(s.Last) })
+			if add.Hovered() {
+				add.Background(s.ink.Mix(s.paper, .16))
+			}
+			add.Children(func() {
+				ui.Icon(c, symbols["Add"]).Size(17, 17).TextColor(s.paper)
+				s.text("Add to playlist").Font("Onest Bold").TextColor(s.paper)
+			})
 			s.button("Expand", "", false, func() { s.full(true) })
 		})
 		if len(s.lyrics) > 0 {
 			s.lines()
 		}
-		parts := []string{}
-		if t.Album != "" {
-			parts = append(parts, t.Album)
+		next := s.upNext()
+		if len(next) > 0 {
+			ui.Column(c).Height(1).Background(s.soft)
+			ui.Row(c).AlignItems(ui.Center).Children(func() {
+				s.text("Next in queue").Font("Onest Bold").FontSize(16).Grow(1)
+				s.button("Queue", "", false, func() { s.show("Queue") })
+			})
+			for _, k := range next[:min(len(next), 2)] {
+				n, ok := s.songs[k]
+				if !ok {
+					continue
+				}
+				row := ui.Row(c.Key("up:" + k)).AlignItems(ui.Center).Gap(12).Radius(10).Cursor(ui.CursorPointer).Label("Play next " + n.Title).Focusable().OnClick(func() { s.start(k) })
+				if row.Hovered() {
+					row.Background(s.soft)
+				}
+				row.Children(func() {
+					ui.Image(c, s.sleeve(n, false)).Size(46, 46).Radius(9).Fit(ui.Cover)
+					ui.Column(c).Grow(1).Basis(0).Gap(3).Children(func() { s.text(n.Title).Font("Onest Bold"); s.text(n.Artist).FontSize(13).TextColor(s.mut) })
+				})
+			}
 		}
-		if t.Year != 0 {
-			parts = append(parts, strconv.Itoa(t.Year))
-		}
-		if t.Genre != "" {
-			parts = append(parts, t.Genre)
-		}
-		if len(parts) > 0 {
-			s.text(strings.Join(parts, " · ")).TextColor(s.mut)
-		}
-		if t.Quality != "" {
-			s.text(t.Quality).FontSize(12).TextColor(s.mut)
-		}
+
 	})
 }
 
