@@ -59,6 +59,7 @@ func (a *app) applyPlaybackControls(player *audio.Player) {
 }
 
 func (a *app) setPlaybackRate(rate float64) {
+	a.cancelCrossfade()
 	a.PlaybackRate = normalizePlaybackRate(rate)
 	a.applyPlaybackControls(a.player)
 	a.save()
@@ -66,6 +67,7 @@ func (a *app) setPlaybackRate(rate float64) {
 }
 
 func (a *app) setPreservePitch(preserve bool) {
+	a.cancelCrossfade()
 	a.PitchShift = !preserve
 	a.applyPlaybackControls(a.player)
 	a.save()
@@ -73,6 +75,7 @@ func (a *app) setPreservePitch(preserve bool) {
 }
 
 func (a *app) setStereoBalance(balance float64) {
+	a.cancelCrossfade()
 	a.Balance = normalizeBalance(balance)
 	a.applyPlaybackControls(a.player)
 	a.save()

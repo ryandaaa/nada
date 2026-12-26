@@ -31,23 +31,14 @@ func (a *app) openCommands() {
 	a.commandList = ui.ListState{}
 }
 func (a *app) seekBy(delta time.Duration) {
-	t, ok := a.songs[a.Last]
-	if !ok {
-		return
-	}
-	pos, duration := a.Position, t.Length
+	pos := a.Position
 	if a.player != nil {
-		pos, duration = a.player.Position(), a.player.Duration()
+		pos = a.player.Position()
 	}
-	pos = max(0, min(duration, pos+delta))
-	if a.player != nil {
-		a.player.Seek(pos)
-	} else {
-		a.Position = pos
-	}
-	a.save()
+	a.seekTo(pos + delta)
 }
 func (a *app) changeVolume(v float64) {
+	a.cancelCrossfade()
 	a.Volume = max(0, min(1, v))
 	if a.player != nil {
 		a.player.SetVolume(effectiveVolume(a.Volume, a.ReplayGainMode, a.songs[a.Last].Gain))

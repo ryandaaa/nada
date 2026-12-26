@@ -79,18 +79,15 @@ func (s screen) rowActions(k string) {
 }
 
 func (s screen) playNext(k string) {
-	if k != s.Last {
-		s.Queue = slices.DeleteFunc(s.Queue, func(v string) bool { return v == k })
-		s.Queue = slices.Insert(s.Queue, slices.Index(s.Queue, s.Last)+1, k)
-		s.queueEmpty = false
+	s.cancelCrossfade()
+	if s.enqueueNext(k) {
 		s.save()
 		s.notify("Playing next")
 	}
 }
 func (s screen) appendQueue(k string) {
-	if !slices.Contains(s.Queue, k) {
-		s.Queue = append(s.Queue, k)
-		s.queueEmpty = false
+	s.cancelCrossfade()
+	if s.enqueueAppend(k) {
 		s.save()
 		s.notify("Added to queue")
 	}
@@ -119,13 +116,15 @@ func (s screen) trackMenu(k string) {
 	})
 	m.Popup(func(panel ui.Element) {
 		panel.AttachTo(anchor, ui.AnchorTopStart, ui.AnchorTopStart).Width(180).Padding(5).Radius(12).Gap(2).Background(s.paper.Mix(s.soft, .7)).Border(1, s.soft.Mix(s.mut, .18)).Shadow(0, 4, 14, 0, ui.RGBA(0, 0, 0, .19))
-		for _, item := range []struct {
+		type action struct {
 			label string
 			run   func()
-		}{
-			{"Play next", func() { s.playNext(k) }},
-			{"Add to queue", func() { s.appendQueue(k) }},
-		} {
+		}
+		actions := []action{{"Play next", func() { s.playNext(k) }}, {"Add to queue", func() { s.appendQueue(k) }}, {"Edit metadata", func() { s.openMetadata(k) }}, {"Copy track name", func() { s.copyTrackTitle(k) }}}
+		if _, ok := s.trackFile(k); ok {
+			actions = append(actions, action{"Show in folder", func() { s.revealTrack(k) }}, action{"Copy file path", func() { s.copyTrackPath(k) }})
+		}
+		for _, item := range actions {
 			row := m.Item().Height(37).Padding(0, 12).Radius(8).Label(item.label).AlignItems(ui.Center).Cursor(ui.CursorPointer)
 			if row.Highlighted() {
 				row.Background(s.paper)
@@ -320,15 +319,15 @@ func (s screen) playlistPage() {
 							s.largeIcon("Play", 60, true, func() {
 								for _, k := range p.Songs {
 									if _, ok := s.songs[k]; ok {
-										s.Queue = slices.Clone(p.Songs)
-										s.queueEmpty = false
+										s.cancelCrossfade()
+										s.resetQueue(p.Songs, k)
 										s.start(k)
 										s.show("Now playing")
 										return
 									}
 								}
 							})
-							s.largeIcon("Shuffle", 48, s.Shuffle, func() { s.Shuffle = !s.Shuffle; s.save() })
+							s.largeIcon("Shuffle", 48, s.Shuffle, s.changeShuffle)
 							label := "Add songs"
 							if adding {
 								label = "Done"

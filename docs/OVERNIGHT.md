@@ -16,3 +16,10 @@
 - Ctrl+K command palette with command/track search, keyboard selection and no accidental playback. Focus-aware transport/navigation/volume shortcuts; local 2,000-start listening timeline grouped by date, clear confirmation.
 - Playback speed 0.5–2×, optional pitch preservation and stereo pan; MPRIS Rate range and nonblocking callback dispatch. Tested actual MyGo parameter values, not physical audio output. The isolated DBus session could not start due the sandbox socket restriction; MPRIS Rate has not been verified with a real bus.
 - Next: improve repeat/queue/shuffle semantics, add lossless user-owned playlist backup and useful playback refinements; actual crossfade only if carefully tested. MyGo has no native gapless/device picker/EQ API.
+
+## Milestone 22 · 0.3.10
+- Real queue semantics: repeat Off/All/One with legacy migration, persisted shuffle permutation, current-cycle upcoming tracks, queue clear/removal undo preserving later edits, reorder, previous restarts after 3s.
+- Experimental opt-in crossfade using real two-stream complementary gains and async pre-open, cancellation guards, natural EOF promotion without restart. Verified with MyGo mixer clock and silent streams; no physical acoustic test, no true gapless claim. Restrictions: normal speed, no repeat/shuffle/sleep, local or cached long-enough tracks.
+- Optional waveform from decoded local PCM with bounded background analysis/cache. Current-track seek/other-track preview.
+- Local LRC/TXT import and sidecar, timed offset adjustment, follow/manual scroll and seek; no fetching lyrics. File actions in track menu.
+- Next: genuine DSP EQ if feasible (no fake UI), further operational hardening and local library portability; then Telegram incremental indexing/cache where safe.

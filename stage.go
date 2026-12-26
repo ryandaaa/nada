@@ -208,7 +208,7 @@ func (s screen) stage() {
 		}
 		size := min(w*.17, h*.24, 240)
 		width := w * .85
-		if len(s.lyrics) > 0 {
+		if s.lyricsTimed && len(s.lyrics) > 0 {
 			width = w * .56
 			ui.Column(c).Absolute().Right(w * .045).Top(h * .36).Width(w * .34).Children(s.lines)
 		}

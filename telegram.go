@@ -189,6 +189,7 @@ func (a *app) mergeTG() {
 	a.invalidateCollections()
 }
 func (a *app) disconnect() {
+	a.cancelCrossfade()
 	a.invalidateCollections()
 	a.metadataDraft = metadataDraft{}
 	a.cached = false
@@ -206,6 +207,7 @@ func (a *app) disconnect() {
 	})
 	a.tg = tgState{}
 	a.source = ""
+	a.syncShuffleOrder()
 }
 func (s screen) telegram() {
 	t := &s.tg

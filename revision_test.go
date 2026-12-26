@@ -112,7 +112,7 @@ func TestQueueContext(t *testing.T) {
 	}
 	a.Queue = []string{"one", "two", "three"}
 	a.Last = "two"
-	if !slices.Equal(a.upNext(), []string{"three", "one"}) {
+	if !slices.Equal(a.upNext(), []string{"three"}) {
 		t.Fatal(a.upNext())
 	}
 }

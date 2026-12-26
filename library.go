@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
-	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
@@ -32,6 +31,9 @@ type playlist struct {
 	Offset      float64
 }
 type settings struct {
+	crossfadeSettings
+	RepeatMode   string
+	ShuffleOrder []string
 	playbackSettings
 	Descriptions                map[string]string
 	MetadataOverrides           map[string]metadataOverride
@@ -39,6 +41,8 @@ type settings struct {
 	ReplayGainMode              string
 	Stats                       map[string]listenStat
 	History                     []listenEvent
+	LyricImports                map[string]string
+	LyricOffsets                map[string]int
 	QueueCleared                bool
 	Zoom                        float32
 	PanelWidth                  float32
@@ -56,18 +60,23 @@ type settings struct {
 	Position                    time.Duration
 }
 type app struct {
+	crossfadeState
+	queueEpoch uint64
 	uiState
-	lyrics      []line
-	tint        ui.Color
-	trackKey    string
-	visibleKeys []string
-	cached      bool
-	tg          tgState
-	source      string
-	publish     func()
-	immersive   bool
-	artwork     ui.ImageSource
-	lastSave    time.Time
+	lyrics       []line
+	lyricsTimed  bool
+	lyricManual  bool
+	lyricMessage string
+	tint         ui.Color
+	trackKey     string
+	visibleKeys  []string
+	cached       bool
+	tg           tgState
+	source       string
+	publish      func()
+	immersive    bool
+	artwork      ui.ImageSource
+	lastSave     time.Time
 	settings
 	dir, page, query, msg, draft, pick string
 	win                                *mygo.Window
@@ -98,6 +107,7 @@ func newApp(dir string) *app {
 		a.Likes = map[string]bool{}
 	}
 	a.queueEmpty = a.QueueCleared
+	a.syncShuffleOrder()
 	return a
 }
 func (a *app) save() {
@@ -187,6 +197,7 @@ func (a *app) refresh() {
 	}
 }
 func (a *app) reload() {
+	a.cancelCrossfade()
 	a.generation++
 	a.scanning = true
 	a.msg = ""
@@ -207,7 +218,9 @@ func (a *app) applyWatchResult(result libraryWatchResult) {
 		a.refresh()
 		return
 	}
+	a.cancelCrossfade()
 	a.msg = ""
+	a.invalidateWaveformTracks(result.updated, result.removed)
 	a.paths = result.paths
 	a.songs = result.songs
 	a.applyMetadataOverrides()
@@ -237,6 +250,7 @@ func (a *app) applyWatchResult(result libraryWatchResult) {
 		}
 	}
 	a.Queue = slices.DeleteFunc(a.Queue, func(k string) bool { _, ok := a.songs[k]; return !ok && !strings.HasPrefix(k, "tg:") })
+	a.syncShuffleOrder()
 	a.save()
 	a.refresh()
 }
@@ -335,6 +349,8 @@ func uniqueFront(k string, keys []string) []string {
 	return append([]string{k}, slices.DeleteFunc(keys, func(v string) bool { return v == k })...)
 }
 func (a *app) close() {
+	a.cancelCrossfade()
+	a.stopCrossfadeWatch()
 	if a.player != nil {
 		a.player.Close()
 		a.player = nil
@@ -342,6 +358,7 @@ func (a *app) close() {
 	}
 }
 func (a *app) start(k string) {
+	a.cancelCrossfade()
 	if _, ok := a.songs[k]; !ok {
 		return
 	}
@@ -350,6 +367,10 @@ func (a *app) start(k string) {
 	if id := a.tg.files[k]; id != 0 {
 		path = a.tg.cache[k]
 		if _, err := os.Stat(path); err != nil {
+			if a.tg.client == nil {
+				a.msg = "Reconnect Telegram to play this track."
+				return
+			}
 			a.tg.want = k
 			a.msg = "Downloading from Telegram…"
 			a.tg.client.request("downloadFile", k, object{"file_id": id, "priority": 16, "synchronous": true})
@@ -368,8 +389,19 @@ func (a *app) start(k string) {
 		return
 	}
 	a.close()
+	p.SetVolume(effectiveVolume(a.Volume, a.ReplayGainMode, a.songs[k].Gain)).SetLoop(a.repeatMode() == repeatOne && !a.sleepAtEnd)
+	a.applyPlaybackControls(p)
+	a.adoptPlayer(k, path, p)
+	p.Play()
+	a.crossfadeWatch()
+	a.save()
+}
+
+// Adoption is shared by normal start and actual crossfade promotion. The
+// stream owns its file; do not seek, start or change volume here.
+func (a *app) adoptPlayer(k, path string, p *audio.Player) {
 	a.player = p
-	a.file = f
+	a.file = nil
 	a.Last = k
 	a.eq = 0
 	a.lineIndex = -1
@@ -377,55 +409,70 @@ func (a *app) start(k string) {
 	a.msg = ""
 	a.Recent = uniqueFront(k, a.Recent)
 	a.Recent = a.Recent[:min(len(a.Recent), 80)]
-	p.SetVolume(effectiveVolume(a.Volume, a.ReplayGainMode, a.songs[k].Gain)).SetLoop(a.Repeat && !a.sleepAtEnd)
 	p.OnEnd(func() {
 		mygo.RunOnMain(func() {
-			if a.player == p {
-				if !a.consumeSleepEnd() && !a.queueEmpty && a.tg.want == "" {
-					a.step(1)
-				}
-				a.refresh()
+			if a.player != p || p.Playing() {
+				return
 			}
+			if a.crossfadeEnded(p) {
+				a.refresh()
+				return
+			}
+			if !a.consumeSleepEnd() {
+				if k, ok := a.nextQueueKey(1, true); ok && a.tg.want == "" {
+					a.start(k)
+				} else {
+					a.save()
+				}
+			}
+			a.refresh()
 		})
 	})
-	a.applyPlaybackControls(p)
-	p.Play()
 	now := time.Now()
 	a.recordStart(k, now)
 	a.appendHistory(k, now)
 	a.save()
 }
 func (a *app) play(k string) {
-	a.queueEmpty = false
-	a.Queue = slices.Clone(a.visible())
+	a.cancelCrossfade()
+	a.resetQueue(a.visible(), k)
 	a.start(k)
 	a.show("Now playing")
 }
 func (a *app) step(delta int) {
-	if len(a.Queue) > 0 && !slices.ContainsFunc(a.Queue, func(k string) bool { _, ok := a.songs[k]; return ok }) {
-		a.Queue = nil
+	a.cancelCrossfade()
+	pos := a.Position
+	if a.player != nil {
+		pos = a.player.Position()
 	}
-	if len(a.Queue) == 0 {
-		a.queueEmpty = false
-		a.Queue = slices.Clone(a.visible())
-	}
-	n := len(a.Queue)
-	if n == 0 {
+	if delta < 0 && pos > 3*time.Second {
+		a.seekTo(0)
 		return
 	}
-	i := slices.Index(a.Queue, a.Last)
-	if a.Shuffle && delta > 0 && n > 1 {
-		i = (i + rand.IntN(n-1)) % n
+	if len(a.Queue) == 0 && !a.queueEmpty {
+		a.resetQueue(a.visible(), "")
 	}
-	for range n {
-		i = (i + n + delta) % n
-		if _, ok := a.songs[a.Queue[i]]; ok {
-			a.start(a.Queue[i])
-			return
-		}
+	if k, ok := a.nextQueueKey(delta, false); ok {
+		a.start(k)
 	}
 }
+func (a *app) changeShuffle() {
+	a.cancelCrossfade()
+	a.setShuffle(!a.Shuffle)
+	a.save()
+	a.crossfadeWatch()
+}
+func (a *app) changeRepeat() {
+	a.cancelCrossfade()
+	a.cycleRepeatMode()
+	if a.player != nil {
+		a.player.SetLoop(a.repeatMode() == repeatOne && !a.sleepAtEnd)
+	}
+	a.save()
+	a.crossfadeWatch()
+}
 func (a *app) toggle() {
+	a.cancelCrossfade()
 	if a.tg.want != "" {
 		a.tg.want = ""
 		a.msg = ""
@@ -436,20 +483,20 @@ func (a *app) toggle() {
 			pos := a.Position
 			a.start(a.Last)
 			if a.player != nil && pos < a.player.Duration() {
-				a.player.Seek(pos)
-				a.save()
+				a.seekTo(pos)
 			}
 		} else {
 			a.step(1)
 		}
 	} else if a.player.Playing() {
 		a.player.Pause()
+		a.stopCrossfadeWatch()
 		a.save()
 	} else {
 		a.player.Play()
+		a.crossfadeWatch()
 	}
 }
-
 func quality(codec string, kbps, hz int) [3]string {
 	return [3]string{codec, strconv.Itoa(kbps) + " kbps", strconv.FormatFloat(float64(hz)/1000, 'f', -1, 64) + " kHz"}
 }

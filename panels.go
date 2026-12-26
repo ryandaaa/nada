@@ -3,7 +3,6 @@ package main
 import (
 	"github.com/egoist/mygo/ui"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -103,6 +102,7 @@ func (s screen) nowPlaying(width float32) {
 	ui.Scroll(c.Key("sleeve:" + s.Last)).Grow(1).Basis(0).Gap(16).Scrollbars(false).Label("Now playing content").Children(func() {
 		ui.Image(c, art).Size(width, width).Fit(ui.Cover).Radius(17).Cursor(ui.CursorPointer).Label("Fullscreen artwork").OnClick(func() { s.full(true) })
 		s.trackMetadata(t, s.Last)
+		s.waveform(s.Last)
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 			add := ui.Row(c).Height(44).Grow(1).Basis(0).Radius(22).Gap(8).Center().Background(s.ink).Label("Add to playlist").Cursor(ui.CursorPointer).Focusable().OnClick(func() { s.openPicker(s.Last) })
 			if add.Hovered() {
@@ -114,7 +114,7 @@ func (s screen) nowPlaying(width float32) {
 			})
 			s.button("Expand", "", false, func() { s.full(true) })
 		})
-		if len(s.lyrics) > 0 {
+		if s.lyricsTimed && len(s.lyrics) > 0 {
 			s.lines()
 		}
 		next := s.upNext()
@@ -219,8 +219,8 @@ func (a *app) playDetail() {
 	if _, ok := a.songs[a.detailKey]; !ok {
 		return
 	}
-	a.Queue = slices.Clone(a.detailQueue)
-	a.queueEmpty = false
+	a.cancelCrossfade()
+	a.resetQueue(a.detailQueue, a.detailKey)
 	a.start(a.detailKey)
 	a.show("Now playing")
 }
@@ -234,6 +234,7 @@ func (s screen) trackDetails(width float32) {
 	ui.Scroll(c.Key("detail:" + s.detailKey)).Grow(1).Basis(0).Gap(16).Scrollbars(false).Children(func() {
 		ui.Image(c, s.detailArt).Size(width, width).Fit(ui.Cover).Radius(17).Label("Track artwork")
 		s.trackMetadata(t, s.detailKey)
+		s.waveform(s.detailKey)
 		b := ui.Row(c.Key("detail-play")).Height(54).Radius(27).Center().Gap(10).Background(s.ink).Label("Play selected track").Cursor(ui.CursorPointer).Focusable().OnClick(s.playDetail)
 		if b.Hovered() {
 			b.Background(s.ink.Mix(s.paper, .15))
@@ -247,6 +248,9 @@ func (s screen) trackDetails(width float32) {
 			s.action("Add to playlist", func() { s.openPicker(s.detailKey) })
 			s.action("Play next", func() { s.playNext(s.detailKey) })
 			s.action("Add to queue", func() { s.appendQueue(s.detailKey) })
+			if _, ok := s.trackFile(s.detailKey); ok {
+				s.action("Show in folder", func() { s.revealTrack(s.detailKey) })
+			}
 		})
 	})
 }
@@ -265,13 +269,7 @@ func reorder(items []string, from, to string) {
 	}
 	items[j] = from
 }
-func (a *app) upNext() []string {
-	i := slices.Index(a.Queue, a.Last)
-	if i < 0 {
-		return slices.Clone(a.Queue)
-	}
-	return append(slices.Clone(a.Queue[i+1:]), a.Queue[:i]...)
-}
+func (a *app) upNext() []string { return a.upcomingKeys() }
 func (s screen) queueView() {
 	c := s.c
 	if t, ok := s.songs[s.Last]; ok {
@@ -282,12 +280,16 @@ func (s screen) queueView() {
 	next := s.upNext()
 	ui.Row(c).AlignItems(ui.Center).Children(func() {
 		s.text("Next up").Font("Onest Bold").Grow(1)
-		if len(next) > 0 {
-			s.action("Clear", func() { s.Queue = nil; s.queueEmpty = true; s.save() })
+		if !s.queueEmpty && len(s.Queue) > 0 {
+			s.action("Clear", s.clearQueueWithUndo)
 		}
 	})
 	if len(next) == 0 {
-		s.text("Queue is empty").TextColor(s.mut)
+		label := "Queue is empty"
+		if s.repeatMode() == repeatAll && !s.queueEmpty && len(s.Queue) > 0 {
+			label = "Repeat all will restart the queue."
+		}
+		s.text(label).TextColor(s.mut)
 	}
 	ui.List(c, &s.queueList, len(next), func(i int) {
 		k := next[i]
@@ -300,14 +302,13 @@ func (s screen) queueView() {
 			b.Background(s.soft)
 		}
 		if item, ok := ui.Drop[queueKey](b); ok {
-			reorder(next, string(item), k)
-			s.Queue = slices.Clone(next)
-			if s.Last != "" {
-				s.Queue = append([]string{s.Last}, s.Queue...)
+			s.cancelCrossfade()
+			if s.reorderUpcoming(string(item), k) {
+				s.save()
+				c.Invalidate()
 			}
-			s.save()
-			c.Invalidate()
 		}
+
 		b.Children(func() {
 			ui.Icon(c, symbols["Playlist"]).Size(16, 16).TextColor(s.mut).Drag(queueKey(k)).Tooltip("Drag to reorder")
 			title := ui.Column(c).Grow(1).Basis(0).Gap(2).Cursor(ui.CursorPointer).Label("Queue " + t.Title)
@@ -317,31 +318,5 @@ func (s screen) queueView() {
 			s.button("Play", "", false, func() { s.start(k) })
 			s.button("Remove", "", false, func() { s.removeReference("", k, true) })
 		})
-	}).Grow(1).Basis(0)
-}
-func (s screen) lyricView() {
-	if len(s.lyrics) == 0 {
-		s.text("No timed lyrics for this song.").TextColor(s.mut)
-		return
-	}
-	at := s.Position
-	if s.player != nil {
-		at = s.player.Position()
-	}
-	i := sort.Search(len(s.lyrics), func(n int) bool { return s.lyrics[n].at > at }) - 1
-	if i >= 0 && i != s.lineIndex {
-		s.lineIndex = i
-		s.lyricList.ScrollTo(i, ui.Center)
-	}
-	ui.List(s.c, &s.lyricList, len(s.lyrics), func(j int) {
-		l := s.lyrics[j]
-		b := ui.Text(s.c, l.words).Font("Onest Bold").FontSize(18).Padding(9, 0).TextColor(s.mut).Cursor(ui.CursorPointer).OnClick(func() {
-			if s.player != nil {
-				s.player.Seek(l.at)
-			}
-		})
-		if j == i {
-			b.TextColor(s.ink)
-		}
 	}).Grow(1).Basis(0)
 }

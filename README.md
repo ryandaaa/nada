@@ -6,7 +6,7 @@ Native desktop player built with Go and MyGo. Onest is embedded. The sidebar wor
 
 ## Debian 13 amd64
 
-For a downloaded package, run `sudo apt install ./nada_0.3.9_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. Use Refresh after adding files.
+For a downloaded package, run `sudo apt install ./nada_0.3.10_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. Use Refresh after adding files.
 
 If building from a checkout, install Go 1.27.3 or later and run
 
@@ -20,6 +20,13 @@ go build -o nada .
 Run `sh packaging/debian.sh` on Debian to build the package in dist. The Linux desktop backend uses GTK 3. Playback uses PulseAudio or ALSA. No web engine is used for the UI.
 
 ## Listening
+
+- Mature queue: repeat Off/All/One, persisted shuffle permutation without repeats within a cycle, original queue order retained on unshuffle, reorder only upcoming tracks, clear and undo without losing later additions. Off stops after the final track. Previous restarts the current track after three seconds.
+- Experimental crossfade (Off by default, 2–10 seconds) overlaps two actual streams with complementary gains and promotes the already playing next track. Only local or cached, sufficiently long tracks at 1×, repeat/shuffle/sleep off; normal transitions otherwise. Not sample-exact gapless.
+- Optional real decoded waveform in the Now Playing/Track details panel. Expand on demand; local/cached audio only, bounded analysis and cache. Seek the current track or preview another without playback.
+- Local lyrics support timed LRC and plain TXT sidecars or import a user-selected file; sync delay adjustment in 250 ms increments, follow toggle, and click to seek timed lines. No online lyric requests.
+- Track menu includes metadata edit, copy track name/path and show in folder for available local/cached files.
+
 
 - Browse Artists and Albums, grouped by artist/album artist (so identically named albums by different artists stay separate); albums use disc/track order when tagged. Search collections or open a group and play its visible tracks. Local artwork only.
 - Import local M3U/M3U8 playlists from Home or New playlist. Export a playlist from its menu. Relative, absolute and local file URI paths are matched only to indexed local tracks. Network URLs and Telegram entries are never fetched or exported; unavailable and duplicate counts are reported.

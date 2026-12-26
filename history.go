@@ -110,8 +110,8 @@ func (a *app) playHistory(k string) {
 	if _, ok := a.songs[k]; !ok {
 		return
 	}
-	a.Queue = []string{k}
-	a.queueEmpty = false
+	a.cancelCrossfade()
+	a.resetQueue([]string{k}, k)
 	a.start(k)
 	a.show("Now playing")
 }

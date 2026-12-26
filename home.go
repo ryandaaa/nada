@@ -2,7 +2,6 @@ package main
 
 import (
 	"github.com/egoist/mygo/ui"
-	"slices"
 	"time"
 )
 
@@ -63,8 +62,8 @@ func (s screen) home() {
 						ui.Row(c).Absolute().Top(0).Left(0).Size(width, height).Background(ui.RGBA(0, 0, 0, .12*amount))
 						if real && len(pl.Songs) > 0 {
 							ui.Row(c).Absolute().Bottom(12).Right(12).Size(46, 46).Radius(23).Background(ui.Hex("#ffffff")).Opacity(amount).Center().Cursor(ui.CursorPointer).Label("Play " + pl.Name).OnClick(func() {
-								s.Queue = slices.Clone(pl.Songs)
-								s.queueEmpty = false
+								s.cancelCrossfade()
+								s.resetQueue(pl.Songs, pl.Songs[0])
 								s.start(pl.Songs[0])
 								s.show("Now playing")
 							}).Children(func() { ui.Icon(c, symbols["Play"]).Size(22, 22).TextColor(ui.Hex("#151921")) })

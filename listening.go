@@ -87,13 +87,14 @@ type sleepState struct {
 }
 
 func (a *app) armSleep(now time.Time, duration time.Duration, atEnd bool) {
+	a.cancelCrossfade()
 	a.sleepAtEnd = atEnd
 	a.sleepUntil = time.Time{}
 	if !atEnd && duration > 0 {
 		a.sleepUntil = now.Add(duration)
 	}
 	if a.player != nil {
-		a.player.SetLoop(a.Repeat && !atEnd)
+		a.player.SetLoop(a.repeatMode() == repeatOne && !atEnd)
 	}
 }
 func (a *app) cancelSleep() { a.armSleep(time.Time{}, 0, false) }
@@ -101,6 +102,7 @@ func (a *app) finishSleep() {
 	if a.player != nil {
 		a.player.Pause()
 	}
+	a.stopCrossfadeWatch()
 	a.cancelSleep()
 	a.save()
 }
@@ -166,16 +168,24 @@ func (s screen) sleepControl() {
 // Store only the inverse of the last user removal, so Undo cannot overwrite
 // later additions or a playlist renamed since the action.
 type removalUndo struct {
-	list, key string
-	index     int
-	queue     bool
-	until     time.Time
+	queueToken queueClearUndo
+	cleared    bool
+	list, key  string
+	index      int
+	queue      bool
+	until      time.Time
 }
 
 func (a *app) removeReference(list string, key string, queue bool) {
 	var target *[]string
 	if queue {
-		target = &a.Queue
+		a.cancelCrossfade()
+		token, ok := a.removeQueueReference(key)
+		if ok {
+			a.removed = removalUndo{key: key, queue: true, queueToken: token, until: time.Now().Add(6 * time.Second)}
+			a.save()
+		}
+		return
 	} else {
 		for i := range a.Lists {
 			if a.Lists[i].Name == list {
@@ -204,8 +214,12 @@ func (a *app) undoRemoval() bool {
 	}
 	var target *[]string
 	if r.queue {
-		target = &a.Queue
-		a.queueEmpty = false
+		a.cancelCrossfade()
+		ok := a.undoClearPlaybackQueue(r.queueToken)
+		if ok {
+			a.save()
+		}
+		return ok
 	} else {
 		for i := range a.Lists {
 			if a.Lists[i].Name == r.list {
@@ -226,8 +240,12 @@ func (s screen) removalToast() {
 		return
 	}
 	c := s.c
-	ui.Row(c).Absolute().Left(36).Bottom(112).Height(48).Radius(14).Padding(0, 15).Gap(16).Clip().Background(s.ink).AlignItems(ui.Center).Children(func() {
-		s.text("Removed from " + map[bool]string{true: "queue", false: "playlist"}[s.removed.queue]).TextColor(s.paper)
+	ui.Row(c).Absolute().Left(max(36, s.sidebarW+28)).Bottom(112).Height(48).Radius(14).Padding(0, 15).Gap(16).Clip().Background(s.ink).AlignItems(ui.Center).Children(func() {
+		label := "Removed from " + map[bool]string{true: "queue", false: "playlist"}[s.removed.queue]
+		if s.removed.cleared {
+			label = "Queue cleared"
+		}
+		s.text(label).TextColor(s.paper)
 		b := ui.Row(c).Height(32).Padding(0, 10).Radius(8).Center().Label("Undo removal").Focusable().Cursor(ui.CursorPointer).OnClick(func() { s.undoRemoval() })
 		if b.Hovered() {
 			b.Background(s.ink.Mix(s.paper, .18))
@@ -236,4 +254,14 @@ func (s screen) removalToast() {
 		ui.Row(c).Absolute().Left(0).Bottom(0).WidthPercent(100 * float32(time.Until(s.removed.until).Seconds()/6)).Height(3).Background(s.mut)
 	})
 	c.After(40 * time.Millisecond)
+}
+
+func (a *app) clearQueueWithUndo() {
+	a.cancelCrossfade()
+	tok := a.clearPlaybackQueue()
+	if !tok.valid {
+		return
+	}
+	a.removed = removalUndo{key: "queue-clear", queue: true, cleared: true, queueToken: tok, until: time.Now().Add(6 * time.Second)}
+	a.save()
 }

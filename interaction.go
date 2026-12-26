@@ -10,6 +10,7 @@ import (
 
 type uiState struct {
 	drawerState
+	waveformState
 	collectionsState
 	commandState
 	confirmHistory bool
@@ -53,6 +54,8 @@ func (a *app) resetPage() {
 }
 func (a *app) prepare(c *ui.Context) {
 	a.mods = c.Modifiers()
+	a.waveformScope()
+	a.crossfadeWatch()
 	a.checkSleep(time.Now())
 	if !a.sleepUntil.IsZero() {
 		c.After(min(time.Second, max(time.Millisecond, time.Until(a.sleepUntil))))
@@ -135,6 +138,7 @@ func (s screen) preferences() {
 		ui.Row(c).Wrap().Gap(8).Children(func() {
 			for _, mode := range []string{"Off", "Track", "Album"} {
 				s.option(mode, s.ReplayGainMode == mode || mode == "Off" && s.ReplayGainMode == "", func() {
+					s.cancelCrossfade()
 					s.ReplayGainMode = mode
 					if s.player != nil {
 						s.player.SetVolume(effectiveVolume(s.Volume, mode, s.songs[s.Last].Gain))
@@ -148,6 +152,7 @@ func (s screen) preferences() {
 			s.text("Current track: " + s.songs[s.Last].Gain.status(s.ReplayGainMode)).FontSize(12).TextColor(s.mut)
 		}
 		s.playbackPreferences()
+		s.crossfadePreferences()
 		s.text("Library").Font("Onest Bold")
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			s.text("Automatically watch music folder").Grow(1)
