@@ -2,22 +2,21 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"hash/fnv"
 	"image"
 	"io"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 )
 
 type browserState struct {
+	onlineArtState
 	motion, fade  time.Time
 	mx, my        float32
 	sceneKey      string
@@ -59,15 +58,21 @@ func artworkSample(data []byte) (ui.ImageSource, ui.Color) {
 	return nil, ui.Transparent
 }
 
-func getArt(address string) []byte {
+func getArtContext(ctx context.Context, address string) []byte {
+	if ctx.Err() != nil {
+		return nil
+	}
 	client := http.Client{Timeout: 7 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error {
-		if len(via) > 4 || r.URL.Scheme != "https" || !allowed(r.URL.Hostname()) {
+		if ctx.Err() != nil || len(via) > 4 || !allowedArtURL(r.URL) ||
+			len(via) == 0 || artHostGroup(r.URL.Hostname()) != artHostGroup(via[0].URL.Hostname()) {
 			return http.ErrUseLastResponse
 		}
+		// Do not leak the search query to a redirect destination.
+		r.Header.Del("Referer")
 		return nil
 	}}
-	r, e := http.NewRequest("GET", address, nil)
-	if e != nil || !allowed(r.URL.Hostname()) {
+	r, e := http.NewRequestWithContext(ctx, "GET", address, nil)
+	if e != nil || !allowedArtURL(r.URL) {
 		return nil
 	}
 	r.Header.Set("User-Agent", "Nada/0.3 (+https://github.com/ryandaaa/nada)")
@@ -76,64 +81,96 @@ func getArt(address string) []byte {
 		return nil
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != 200 || ctx.Err() != nil || !allowedArtURL(resp.Request.URL) {
 		return nil
 	}
 	typ := resp.Header.Get("Content-Type")
-	if !strings.HasPrefix(typ, "image/") && r.URL.Hostname() != "itunes.apple.com" {
+	limit := int64(maxOnlineArtBytes)
+	if resp.Request.URL.Hostname() == "itunes.apple.com" {
+		limit = maxArtSearchBytes
+	} else if !strings.HasPrefix(typ, "image/") {
 		return nil
 	}
-	b, e := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
-	if e != nil {
+	b, e := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if e != nil || int64(len(b)) > limit || ctx.Err() != nil {
 		return nil
 	}
 	return b
 }
-func allowed(host string) bool {
-	return host == "itunes.apple.com" || strings.HasSuffix(host, ".mzstatic.com") || host == "picsum.photos" || strings.HasSuffix(host, ".picsum.photos")
+func allowedArtURL(u *url.URL) bool {
+	return u != nil && u.Scheme == "https" && u.User == nil && (u.Port() == "" || u.Port() == "443") && allowed(u.Hostname())
 }
+func artHostGroup(host string) string {
+	switch {
+	case host == "itunes.apple.com":
+		return "itunes"
+	case strings.HasSuffix(host, ".mzstatic.com"):
+		return "apple-art"
+	case host == "picsum.photos" || strings.HasSuffix(host, ".picsum.photos"):
+		return "picsum"
+	default:
+		return ""
+	}
+}
+func allowed(host string) bool { return artHostGroup(host) != "" }
+
 func matched(t track, b []byte) string {
 	var results struct {
 		Results []struct{ TrackName, ArtistName, ArtworkUrl100 string }
 	}
-	if json.Unmarshal(b, &results) != nil {
+	if len(b) > maxArtSearchBytes || json.Unmarshal(b, &results) != nil {
 		return ""
 	}
 	for _, m := range results.Results {
 		if strings.EqualFold(t.Title, m.TrackName) && strings.EqualFold(t.Artist, m.ArtistName) {
 			address := strings.Replace(m.ArtworkUrl100, "100x100bb", "1600x1600bb", 1)
 			u, e := url.Parse(address)
-			if e == nil && u.Scheme == "https" && strings.HasSuffix(u.Hostname(), ".mzstatic.com") {
+			if e == nil && allowedArtURL(u) && strings.HasSuffix(u.Hostname(), ".mzstatic.com") {
 				return address
 			}
 		}
 	}
 	return ""
 }
-func backdrop(t track, dir string) ui.ImageSource {
+func backdropContext(ctx context.Context, t track, dir string, fetch artFetcher) ui.ImageSource {
+	if ctx.Err() != nil {
+		return nil
+	}
 	t.Artist = strings.TrimSuffix(t.Artist, " - Topic")
 	seed := fnv.New64a()
 	fmt.Fprint(seed, t.Artist, "\x00", t.Title)
 	name := fmt.Sprintf("%d", seed.Sum64())
-	file := filepath.Join(dir, "scenes", name+".jpg")
-	if b, e := os.ReadFile(file); e == nil {
-		if src := decode(b); src != nil {
+	file := name + ".jpg"
+	if b := readArtCache(ctx, dir, file); len(b) > 0 {
+		if src := decode(b); src != nil && ctx.Err() == nil {
 			return src
 		}
 	}
 	var b []byte
 	if t.Artist != "" && t.Title != "" {
-		link := matched(t, getArt("https://itunes.apple.com/search?entity=song&limit=6&term="+url.QueryEscape(t.Artist+" "+t.Title)))
+		link := matched(t, fetchOnlineArt(ctx, fetch, "https://itunes.apple.com/search?entity=song&limit=6&term="+url.QueryEscape(t.Artist+" "+t.Title)))
+		if ctx.Err() != nil {
+			return nil
+		}
 		if link != "" {
-			b = getArt(link)
+			b = fetchOnlineArt(ctx, fetch, link)
 		}
 	}
+	if ctx.Err() != nil {
+		return nil
+	}
 	if cfg, _, e := image.DecodeConfig(bytes.NewReader(b)); e != nil || cfg.Width < 1000 {
-		b = getArt("https://picsum.photos/seed/" + name + "/2560/1440")
+		b = fetchOnlineArt(ctx, fetch, "https://picsum.photos/seed/"+name+"/2560/1440")
+	}
+	if ctx.Err() != nil {
+		return nil
 	}
 	src := decode(b)
-	if src != nil && os.MkdirAll(filepath.Dir(file), 0700) == nil {
-		os.WriteFile(file, b, 0600)
+	if src != nil && ctx.Err() == nil {
+		_ = writeArtCache(ctx, dir, file, b)
+	}
+	if ctx.Err() != nil {
+		return nil
 	}
 	return src
 }
@@ -141,6 +178,7 @@ func (s screen) loadScene() {
 	if s.sceneKey == s.Last {
 		return
 	}
+	s.cancelOnlineScene()
 	k := s.Last
 	s.sceneKey = k
 	s.prior = s.scene
@@ -151,18 +189,24 @@ func (s screen) loadScene() {
 		s.sceneFallback = true
 	}
 	s.fade = time.Now()
-	if s.NoOnlineArt || s.dir == "" || k == "" {
+	if k == "" {
 		return
 	}
+	parent, generation, fetch, dispatch, ok := s.onlineArtSession()
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithCancel(parent)
+	s.sceneCancel = cancel
 	t := s.songs[k]
 	dir := s.dir
 	go func() {
-		src := backdrop(t, dir)
-		if src == nil {
+		src := backdropContext(ctx, t, dir, fetch)
+		if src == nil || ctx.Err() != nil {
 			return
 		}
-		mygo.RunOnMain(func() {
-			if s.immersive && s.Last == k && !s.NoOnlineArt {
+		dispatch(func() {
+			if s.onlineArtCurrent(ctx, generation) && s.immersive && s.Last == k && s.sceneKey == k {
 				s.prior = s.scene
 				s.scene = src
 				s.sceneFallback = false
@@ -171,6 +215,7 @@ func (s screen) loadScene() {
 			}
 		})
 	}()
+
 }
 func (s screen) stage() {
 	s.loadScene()

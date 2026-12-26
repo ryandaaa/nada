@@ -422,6 +422,10 @@ func (a *app) filter() []string {
 	return out
 }
 func (a *app) nav(page string) {
+	if page != telegramCachePage {
+		a.cancelTelegramCacheReview()
+		a.tg.cacheConfirmKey = ""
+	}
 	a.smartDraftRule = ""
 	a.smartRuleEditing = false
 	if page != libraryHealthPage {
@@ -482,6 +486,11 @@ func (a *app) start(k string) bool {
 	a.cancelTelegramPlayback()
 	a.pendingPlayback = intent
 	path := k
+	if j := a.tg.cacheRemove; j != nil && !strings.HasPrefix(k, "tg:") && sameCachePath(k, j.path) {
+		a.pendingPlayback = nil
+		a.msg = "Wait for the selected local cache removal to finish."
+		return false
+	}
 	if strings.HasPrefix(k, "tg:") {
 		var ready bool
 		path, ready = a.telegramPlaybackPath(k)

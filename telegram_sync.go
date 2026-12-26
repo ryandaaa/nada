@@ -39,9 +39,10 @@ const (
 )
 
 type tdSyncLocal struct {
-	Path       string
-	Complete   bool  `json:"is_downloading_completed"`
-	Downloaded int64 `json:"downloaded_size"`
+	Path         string
+	Complete     bool  `json:"is_downloading_completed"`
+	CanBeDeleted bool  `json:"can_be_deleted"`
+	Downloaded   int64 `json:"downloaded_size"`
 }
 
 type tdSyncFile struct {
@@ -115,6 +116,8 @@ type telegramSyncJob struct {
 }
 
 type telegramSyncState struct {
+	telegramCacheRemovalState
+	telegramCacheReviewState
 	telegramAutoState
 	accountID        int64
 	catalog          telegramCatalog
@@ -528,7 +531,7 @@ func (a *app) telegramRefreshAll() {
 
 func (a *app) telegramNextSource() {
 	t := &a.tg
-	if len(t.syncQueue) == 0 || t.autoRunning && t.want != "" {
+	if len(t.syncQueue) == 0 || t.autoRunning && (t.want != "" || t.cacheRemove != nil) {
 		return
 	}
 	id := t.syncQueue[0]
@@ -590,8 +593,12 @@ func (a *app) telegramRememberCache(key string, record *telegramRecord, local td
 	if !ok {
 		return false
 	}
+	prior := a.tg.catalog.Records[key]
 	record.CacheRel, record.CacheSize, record.CacheModified = rel, info.Size(), info.ModTime().UnixNano()
 	a.tg.cache[key] = filepath.Clean(local.Path)
+	if prior.CacheRel != record.CacheRel || prior.CacheSize != record.CacheSize || prior.CacheModified != record.CacheModified {
+		a.invalidateTelegramCacheReview()
+	}
 	return true
 }
 
@@ -769,6 +776,10 @@ func (a *app) telegramPlaybackPath(key string) (string, bool) {
 }
 func (a *app) requestTelegramTransfer(key string, offline bool) (string, bool) {
 	t := &a.tg
+	if t.cacheRemove != nil {
+		a.msg = "Wait for the selected local cache removal to finish."
+		return "", false
+	}
 	record, exists := t.catalog.Records[key]
 	if !exists || t.accountID == 0 {
 		if !offline {
@@ -935,6 +946,8 @@ func (a *app) handleTelegramSync(ev tdEvent) bool {
 		} else if t.state == "Ready" && t.accountID != 0 {
 			a.telegramHandlePage(ev)
 		}
+	case t.cacheRemove != nil && ev.Extra == t.cacheRemove.extra:
+		a.handleCacheRemoval(ev)
 	case ev.Extra == t.playExtra && t.playExtra != "":
 		a.telegramHandlePlayback(ev)
 	}
@@ -1026,6 +1039,8 @@ func (a *app) cancelTelegramTransfer() {
 // page when an already-sent request finishes. The stale tagged response
 // will be consumed without changing the catalog or sending more requests.
 func (a *app) cancelTelegramSync() {
+	a.cancelCacheRemoval()
+	a.cancelTelegramCacheReview()
 	a.stopTelegramAutoWatch()
 	t := &a.tg
 	t.autoRunning = false

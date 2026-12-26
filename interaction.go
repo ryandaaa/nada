@@ -57,6 +57,10 @@ func (a *app) resetPage() {
 	a.anchor = 0
 }
 func (a *app) prepare(c *ui.Context) {
+	a.pollTelegramCacheReview()
+	if a.tg.cacheReviewJob != nil || a.tg.cacheReviewRescan {
+		c.After(150 * time.Millisecond)
+	}
 	a.pollStateWrites()
 	if a.stateWritesPending() {
 		c.After(100 * time.Millisecond)
@@ -257,8 +261,8 @@ func (s screen) privacySettingsPage() {
 	s.text("Fullscreen backgrounds").Font("Onest Bold")
 	s.text("Online artwork sends title and artist to iTunes Search. Picsum receives only a number.").FontSize(12).TextColor(s.mut)
 	ui.Row(c).Gap(8).Children(func() {
-		s.option("Online", !s.NoOnlineArt, func() { s.NoOnlineArt = false; s.save() })
-		s.option("Local only", s.NoOnlineArt, func() { s.NoOnlineArt = true; s.save() })
+		s.option("Online", !s.NoOnlineArt, func() { s.setOnlineArt(true); s.save() })
+		s.option("Local only", s.NoOnlineArt, func() { s.setOnlineArt(false); s.save() })
 	})
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		s.text("Local listening history").Grow(1)
@@ -324,6 +328,7 @@ func (a *app) switchPanel(p string) {
 	a.show(p)
 }
 func (a *app) full(on bool) {
+	a.cancelOnlineScene()
 	a.immersive = on
 	a.motion = time.Now()
 	a.sceneKey = ""

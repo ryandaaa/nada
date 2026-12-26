@@ -95,6 +95,8 @@ func main() {
 		log.Fatal(err)
 	}
 	a.cancelHealthScan()
+	a.stopOnlineArt()
+	a.cancelTelegramCacheReview()
 	a.cancelTelegramTransfer()
 	a.cancelTelegramSync()
 	if a.tg.client != nil {

@@ -153,7 +153,7 @@ func (a *app) handleTD(ev tdEvent) {
 		switch t.state {
 		case "WaitTdlibParameters":
 			dir := filepath.Join(a.dir, "telegram")
-			cl.request("setTdlibParameters", "params", object{"api_id": t.api, "api_hash": t.hash, "database_directory": dir, "files_directory": filepath.Join(dir, "cache"), "database_encryption_key": t.key, "use_file_database": true, "use_message_database": true, "use_chat_info_database": true, "use_secret_chats": false, "system_language_code": "en", "device_model": "Nada Desktop", "application_version": "0.3.19"})
+			cl.request("setTdlibParameters", "params", object{"api_id": t.api, "api_hash": t.hash, "database_directory": dir, "files_directory": filepath.Join(dir, "cache"), "database_encryption_key": t.key, "use_file_database": true, "use_message_database": true, "use_chat_info_database": true, "use_secret_chats": false, "system_language_code": "en", "device_model": "Nada Desktop", "application_version": "0.3.20"})
 		case "Ready":
 			a.telegramReady()
 		case "Closed":
@@ -192,6 +192,7 @@ func (a *app) mergeTG() {
 	a.invalidateCollections()
 }
 func (a *app) disconnect() {
+	a.cancelTelegramCacheReview()
 	a.stopTelegramAutoWatch()
 	a.cancelCrossfade()
 	a.invalidateCollections()
@@ -267,6 +268,12 @@ func (s screen) telegram() {
 			})
 		}
 		s.telegramAutoOptions()
+		if t.accountID != 0 {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				s.text("Downloaded audio").Grow(1).FontSize(13)
+				s.action("Review cache", s.openTelegramCacheReview)
+			})
+		}
 		s.telegramSources()
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
 			ui.Spacer(c)

@@ -90,7 +90,7 @@ func (a *app) telegramAutoTick(now time.Time) bool {
 		// Prioritize active audio transfers between saved sources. The
 		// bounded in-flight metadata page can finish; no next source is
 		// sent until playback/download is no longer awaiting a file.
-		if t.syncJob == nil && t.addExtra == "" && len(t.syncQueue) > 0 && t.want == "" {
+		if t.syncJob == nil && t.addExtra == "" && len(t.syncQueue) > 0 && t.want == "" && t.cacheRemove == nil {
 			a.telegramNextSource()
 			return true
 		}
@@ -100,7 +100,7 @@ func (a *app) telegramAutoTick(now time.Time) bool {
 		t.autoNext = now.Add(interval)
 		return false
 	}
-	if now.Before(t.autoNext) || t.syncJob != nil || t.addExtra != "" || len(t.syncQueue) > 0 || t.want != "" {
+	if now.Before(t.autoNext) || t.syncJob != nil || t.addExtra != "" || len(t.syncQueue) > 0 || t.want != "" || t.cacheRemove != nil {
 		return false
 	}
 	if len(t.catalog.Records) >= tgMaxRecords {

@@ -185,6 +185,10 @@ func (s screen) content() {
 			ui.Column(c).Grow(1).Basis(0).Padding(22, 32, 12).Gap(16).Children(s.telegram)
 			return
 		}
+		if s.page == telegramCachePage {
+			s.telegramCacheView()
+			return
+		}
 		if s.page == "New smart playlist" {
 			ui.Column(c).Grow(1).Basis(0).Padding(22, 32, 12).Gap(16).Children(s.smartCreatePage)
 			return
