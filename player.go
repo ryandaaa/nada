@@ -80,7 +80,13 @@ func (s screen) footer() {
 		}
 	}
 	w, _ := c.Size()
-	ui.Row(c).Height(100).Padding(0, 22, 0, 6).AlignItems(ui.Center).Gap(16).Children(func() {
+	bar := ui.Row(c).Height(100).Label("Playback bar")
+	if s.immersive {
+		bar.Padding(0, 22, 0, 6)
+	} else {
+		bar.Margin(14, 0, 0, 0).Background(s.paper).Radius(23, 23, 0, 0).Padding(0, 22)
+	}
+	bar.AlignItems(ui.Center).Gap(16).Children(func() {
 		ui.Row(c).Grow(1).Basis(0).Gap(12).AlignItems(ui.Center).Children(func() {
 			if !s.immersive && s.artwork != nil && w > 800 {
 				ui.Image(c, s.artwork).Size(54, 54).Fit(ui.Cover).Radius(9).OnClick(func() { s.switchPanel("Now playing") })

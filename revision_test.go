@@ -198,13 +198,27 @@ func TestNowPlayingInsets(t *testing.T) {
 		tt := ui.NewTester(a.view, 1520, 960)
 		cover, ok := tt.Find("Fullscreen artwork")
 		body, found := tt.Find("Track details")
-		if !ok || !found || cover.X-body.X != 20 || body.W-cover.W != 40 || body.Y-cover.Y-cover.H != 20 || body.Y+body.H < 860 {
+		if !ok || !found || cover.X != body.X || body.W != cover.W || body.Y-cover.Y-cover.H != 16 {
 			t.Fatalf("cover %v details %v", cover, body)
 		}
 	}
 	for hz, want := range map[int]string{48000: "48 kHz", 44100: "44.1 kHz"} {
 		if quality("MP3", 192, hz) != [3]string{"MP3", "192 kbps", want} {
 			t.Fatal(hz)
+		}
+	}
+}
+
+func TestPlaybackCard(t *testing.T) {
+	for _, slim := range []bool{true, false} {
+		a := fixture(2)
+		a.Slim = slim
+		a.show("Now playing")
+		tt := ui.NewTester(a.view, 1520, 960)
+		bar, ok := tt.Find("Playback bar")
+		main, found := tt.Find("Main surface")
+		if !ok || !found || bar.X != 14 || bar.W != 1492 || bar.Y+bar.H != 960 || bar.Y-main.Y-main.H != 14 {
+			t.Fatalf("bar %v main %v", bar, main)
 		}
 	}
 }

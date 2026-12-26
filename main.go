@@ -36,7 +36,7 @@ func svg(d string) *ui.SVG {
 
 var symbols = map[string]*ui.SVG{
 	"Nada":        svg("M2 10v4M6 6v12M10 2v20M14 8v8M18 5v14M22 10v4"),
-	"Sidebar":     svg("M3 4h18v16H3zM9 4v16"),
+	"Sidebar":     svg("M3 5h18M3 12h18M3 19h18"),
 	"Library":     svg("M4 4v16M9 4v16M14 5l5 14"),
 	"Liked Songs": svg("M12 21L3 12C-2 4 8 0 12 7C16 0 26 4 21 12Z"),
 	"Theme":       svg("M20 15A9 9 0 0 1 9 4A9 9 0 1 0 20 15Z"),

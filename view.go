@@ -145,7 +145,7 @@ func (s screen) sidebar() {
 }
 func (s screen) content() {
 	c := s.c
-	ui.Column(c).Grow(1).Basis(0).Background(s.paper).Radius(23).Clip().Children(func() {
+	ui.Column(c).Grow(1).Basis(0).Label("Main surface").Background(s.paper).Radius(23).Clip().Children(func() {
 		if s.page == "Settings" {
 			s.preferences()
 			return

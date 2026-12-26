@@ -60,19 +60,11 @@ func (s screen) workspace() {
 				s.save()
 			}
 			box := ui.Column(c).Width(size - 6).Shrink(0).Background(s.paper).Radius(23).Padding(20).Gap(14)
-			now := s.leaving == "Now playing"
-			if now {
-				box.Padding(20, 0, 0, 0).Gap(20).Clip()
-			}
 			if !dock {
 				box.Shadow(-2, 2, 12, 0, ui.RGBA(0, 0, 0, .16))
 			}
 			box.Children(func() {
-				header := ui.Row(c).AlignItems(ui.Center)
-				if now {
-					header.Padding(0, 20)
-				}
-				header.Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Children(func() {
 					s.text(s.leaving).Font("Onest Bold").FontSize(20).Grow(1)
 					s.button("Close", "", false, func() { s.show("") })
 				})
@@ -92,85 +84,81 @@ func (s screen) nowPlaying(width float32) {
 	c := s.c
 	t := s.songs[s.Last]
 	if t.Title == "" {
-		s.text("Nothing playing").Margin(0, 20)
+		s.text("Nothing playing")
 		return
 	}
 	art := s.artwork
 	if art == nil {
 		art = s.sleeve(t, true)
 	}
-	_, height := c.Size()
-	// Leave room for the player, header, cover and three equal insets.
-	detailsHeight := max(0, height-100-38-width-3*20)
-	ui.Scroll(c.Key("sleeve:" + s.Last)).Grow(1).Basis(0).Gap(20).Children(func() {
-		ui.Image(c, art).Margin(0, 20).Size(width, width).Fit(ui.Cover).Radius(17).Cursor(ui.CursorPointer).Label("Fullscreen artwork").OnClick(func() { s.full(true) })
-		ui.Column(c).Label("Track details").Background(s.soft).Radius(23, 23, 0, 0).Padding(20).Gap(16).MinHeight(detailsHeight).Children(func() {
-			ui.Column(c).Gap(6).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-					ui.Text(c, t.Title).Font("Onest Bold").FontSize(23).TextColor(s.ink).Grow(1).Basis(0)
-					s.heart(s.Last)
-				})
-				if t.Artist != "" || t.Year > 0 {
-					ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
-						ui.Text(c, t.Artist).Font("Onest").FontSize(16).TextColor(s.ink).Grow(1).Basis(0)
-						if t.Year > 0 {
-							s.text(strconv.Itoa(t.Year)).FontSize(13).TextColor(s.mut)
-						}
-					})
-				}
-				for _, fields := range [][3]string{{t.Album, t.Genre, ""}, t.Quality} {
-					if fields == [3]string{} {
-						continue
+	ui.Scroll(c.Key("sleeve:" + s.Last)).Grow(1).Basis(0).Gap(16).Children(func() {
+		ui.Image(c, art).Size(width, width).Fit(ui.Cover).Radius(17).Cursor(ui.CursorPointer).Label("Fullscreen artwork").OnClick(func() { s.full(true) })
+		ui.Column(c).Label("Track details").Gap(5).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+				ui.Text(c, t.Title).Font("Onest Bold").FontSize(23).TextColor(s.ink).Grow(1).Basis(0)
+				s.heart(s.Last)
+			})
+			if t.Artist != "" || t.Year > 0 {
+				ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
+					ui.Text(c, t.Artist).Font("Onest").FontSize(16).TextColor(s.ink).Grow(1).Basis(0)
+					if t.Year > 0 {
+						s.text(strconv.Itoa(t.Year)).FontSize(13).TextColor(s.mut)
 					}
-					ui.Row(c).Wrap().Gap(12).Children(func() {
-						for i, v := range fields {
-							if v != "" {
-								el := s.text(v).FontSize(12).TextColor(s.mut)
-								if i == 0 && fields == t.Quality {
-									el.Font("Onest Bold")
-								}
+				})
+			}
+			for _, fields := range [][3]string{{t.Album, t.Genre, ""}, t.Quality} {
+				if fields == [3]string{} {
+					continue
+				}
+				ui.Row(c).Wrap().Gap(12).Children(func() {
+					for i, v := range fields {
+						if v != "" {
+							el := s.text(v).FontSize(12).TextColor(s.mut)
+							if i == 0 && fields == t.Quality {
+								el.Font("Onest Bold")
 							}
 						}
-					})
-				}
-			})
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-				add := ui.Row(c).Height(44).Grow(1).Basis(0).Radius(22).Gap(8).Center().Background(s.ink).Label("Add to playlist").Cursor(ui.CursorPointer).Focusable().OnClick(func() { s.openPicker(s.Last) })
-				if add.Hovered() {
-					add.Background(s.ink.Mix(s.paper, .16))
-				}
-				add.Children(func() {
-					ui.Icon(c, symbols["Add"]).Size(17, 17).TextColor(s.paper)
-					s.text("Add to playlist").Font("Onest Bold").TextColor(s.paper)
-				})
-				s.button("Expand", "", false, func() { s.full(true) })
-			})
-			if len(s.lyrics) > 0 {
-				s.lines()
-			}
-			next := s.upNext()
-			if len(next) > 0 {
-				ui.Column(c).Height(1).Background(s.ink.Mix(s.soft, .89))
-				ui.Row(c).AlignItems(ui.Center).Children(func() {
-					s.text("Next in queue").Font("Onest Bold").FontSize(16).Grow(1)
-					s.button("Queue", "", false, func() { s.show("Queue") })
-				})
-				for _, k := range next[:min(len(next), 2)] {
-					n, ok := s.songs[k]
-					if !ok {
-						continue
 					}
-					row := ui.Row(c.Key("up:" + k)).AlignItems(ui.Center).Gap(12).Radius(10).Cursor(ui.CursorPointer).Label("Play next " + n.Title).Focusable().OnClick(func() { s.start(k) })
-					if row.Hovered() {
-						row.Background(s.paper)
-					}
-					row.Children(func() {
-						ui.Image(c, s.sleeve(n, false)).Size(46, 46).Radius(9).Fit(ui.Cover)
-						ui.Column(c).Grow(1).Basis(0).Gap(3).Children(func() { s.text(n.Title).Font("Onest Bold"); s.text(n.Artist).FontSize(13).TextColor(s.mut) })
-					})
-				}
+				})
 			}
 		})
+		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+			add := ui.Row(c).Height(44).Grow(1).Basis(0).Radius(22).Gap(8).Center().Background(s.ink).Label("Add to playlist").Cursor(ui.CursorPointer).Focusable().OnClick(func() { s.openPicker(s.Last) })
+			if add.Hovered() {
+				add.Background(s.ink.Mix(s.paper, .16))
+			}
+			add.Children(func() {
+				ui.Icon(c, symbols["Add"]).Size(17, 17).TextColor(s.paper)
+				s.text("Add to playlist").Font("Onest Bold").TextColor(s.paper)
+			})
+			s.button("Expand", "", false, func() { s.full(true) })
+		})
+		if len(s.lyrics) > 0 {
+			s.lines()
+		}
+		next := s.upNext()
+		if len(next) > 0 {
+			ui.Column(c).Height(1).Background(s.soft)
+			ui.Row(c).AlignItems(ui.Center).Children(func() {
+				s.text("Next in queue").Font("Onest Bold").FontSize(16).Grow(1)
+				s.button("Queue", "", false, func() { s.show("Queue") })
+			})
+			for _, k := range next[:min(len(next), 2)] {
+				n, ok := s.songs[k]
+				if !ok {
+					continue
+				}
+				row := ui.Row(c.Key("up:" + k)).AlignItems(ui.Center).Gap(12).Radius(10).Cursor(ui.CursorPointer).Label("Play next " + n.Title).Focusable().OnClick(func() { s.start(k) })
+				if row.Hovered() {
+					row.Background(s.soft)
+				}
+				row.Children(func() {
+					ui.Image(c, s.sleeve(n, false)).Size(46, 46).Radius(9).Fit(ui.Cover)
+					ui.Column(c).Grow(1).Basis(0).Gap(3).Children(func() { s.text(n.Title).Font("Onest Bold"); s.text(n.Artist).FontSize(13).TextColor(s.mut) })
+				})
+			}
+		}
+
 	})
 }
 
