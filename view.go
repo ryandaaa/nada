@@ -230,7 +230,7 @@ func (s screen) content() {
 				s.text("Try artist:\"Name\" or year:2025 or format:flac").FontSize(12).TextColor(s.mut)
 			}
 			if s.scanning {
-				s.text("Reading music folder…")
+				s.text("Reading music folders…")
 			} else if s.msg != "" {
 				s.text(s.msg).TextColor(s.mut)
 			}
@@ -278,7 +278,7 @@ func (s screen) content() {
 			ids := s.visible()
 			if len(ids) == 0 && !s.scanning {
 				if len(s.paths) == 0 {
-					s.button("Folder", "Choose music folder", false, s.folder)
+					s.button("Folder", "Add music folder", false, s.folder)
 				} else {
 					s.text("No tracks here yet.").TextColor(s.mut)
 				}
@@ -292,15 +292,21 @@ func (s screen) content() {
 func (s screen) row(i int, k string) {
 	c := s.c
 	t := s.songs[k]
+	offline := s.libraryRootUnavailable(k)
 	row := ui.Row(c.Key("track:"+k)).Height(54).AlignItems(ui.Center).Padding(0, 10).Gap(14).Radius(9)
 	if k == s.Last || row.Hovered() || s.selected[k] || s.panel == "Track details" && s.detailKey == k {
 		row.Background(s.soft)
 	}
 	s.drag(row, k)
 	row.Children(func() {
-		play := ui.Row(c.Key("play:" + k)).Width(18).Height(38).Center().Cursor(ui.CursorPointer).Focusable().Label("Play " + t.Title).Tooltip("Play " + t.Title).OnClick(func() { s.play(k) })
+		play := ui.Row(c.Key("play:" + k)).Width(18).Height(38).Center()
+		if !offline {
+			play.Cursor(ui.CursorPointer).Focusable().Label("Play " + t.Title).Tooltip("Play " + t.Title).OnClick(func() { s.play(k) })
+		} else {
+			play.Tooltip("Music folder unavailable")
+		}
 		play.Children(func() {
-			if row.Hovered() || play.FocusVisible() {
+			if !offline && (row.Hovered() || play.FocusVisible()) {
 				ui.Icon(c, symbols["Play"]).Size(15, 15).TextColor(s.ink)
 			} else if k == s.Last && s.player != nil {
 				s.meter()
@@ -309,14 +315,21 @@ func (s screen) row(i int, k string) {
 			}
 		})
 		ui.Row(c).Grow(1).Basis(0).Height(44).AlignItems(ui.Center).Focusable().Label("Details " + t.Title).Cursor(ui.CursorPointer).OnClick(func() { s.choose(i, k) }).Children(func() {
-			s.text(t.Title).Font("Onest Bold").Grow(1.4).Basis(0)
+			title := s.text(t.Title).Font("Onest Bold").Grow(1.4).Basis(0)
+			if offline {
+				title.TextColor(s.mut)
+			}
 			s.text(t.Artist).TextColor(s.mut).Grow(1).Basis(0)
 			if s.showAlbumColumn() {
 				s.text(t.Album).TextColor(s.mut).Grow(1).Basis(0)
 			}
 		})
 		s.heart(k)
-		s.text(clock(t.Length)).TextColor(s.mut).Width(68)
+		if offline {
+			s.text("Offline").TextColor(s.mut).Width(68).Tooltip("Music folder unavailable")
+		} else {
+			s.text(clock(t.Length)).TextColor(s.mut).Width(68)
+		}
 		s.rowActions(k)
 	})
 }

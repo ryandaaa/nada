@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,6 +36,7 @@ type metadataIndexDisk struct {
 	Version      int                   `json:"version"`
 	Root         string                `json:"root"`
 	ResolvedRoot string                `json:"resolved_root"`
+	RootIdentity string                `json:"root_identity,omitempty"`
 	Entries      []metadataIndexRecord `json:"entries"`
 }
 
@@ -112,59 +114,119 @@ func metadataIndexStat(root *os.Root, rel string, dirs map[string]bool) (fs.File
 // matches become prior entries; no media bytes are opened, and a subsequent
 // ordinary watcher scan is required before publishing the library.
 func loadLibraryIndexCache(dir, root string) (libraryIndex, error) {
-	logical, resolved, err := metadataIndexRoot(root)
-	if err != nil {
-		return nil, err
+	return loadLibraryIndexCacheAt(filepath.Join(dir, metadataIndexFilename), root, false)
+}
+
+func rootLibraryIndexCachePath(dir, root string) string {
+	path := cleanLibraryRoot(root)
+	hash := sha256.Sum256([]byte(path))
+	return filepath.Join(dir, fmt.Sprintf("library-index-v1-%x.json", hash))
+}
+
+// Legacy one-root caches remain readable until the first successful scan
+// writes the new root-specific cache. Offline metadata cannot skip stat or
+// tag decoding: its FileInfo is deliberately nil, and the UI marks the root
+// unavailable until the watcher has successfully scanned it.
+func rootLibraryIndexCacheReadPath(dir, root string) string {
+	path := rootLibraryIndexCachePath(dir, root)
+	if _, e := os.Lstat(path); errors.Is(e, fs.ErrNotExist) {
+		path = filepath.Join(dir, metadataIndexFilename)
 	}
-	filename := filepath.Join(dir, metadataIndexFilename)
+	return path
+}
+func loadRootLibraryIndexCache(dir, root string, offline bool) (libraryIndex, error) {
+	return loadLibraryIndexCacheAt(rootLibraryIndexCacheReadPath(dir, root), root, offline)
+}
+func loadRootLibraryIndexDisk(dir, root string) (metadataIndexDisk, error) {
+	return readLibraryIndexDisk(rootLibraryIndexCacheReadPath(dir, root), root)
+}
+
+func readLibraryIndexDisk(filename, root string) (metadataIndexDisk, error) {
+	var disk metadataIndexDisk
+	logical := cleanLibraryRoot(root)
+	if logical == "" {
+		return disk, errors.New("no library root")
+	}
 	before, err := os.Lstat(filename)
 	if err != nil {
-		return nil, err
+		return disk, err
 	}
 	if !before.Mode().IsRegular() || before.Size() > metadataIndexMaxBytes || (runtime.GOOS != "windows" && before.Mode().Perm()&0077 != 0) {
-		return nil, errors.New("unsafe library metadata cache")
+		return disk, errors.New("unsafe library metadata cache")
 	}
 	f, err := os.Open(filename)
 	if err != nil {
-		return nil, err
+		return disk, err
 	}
 	defer f.Close()
 	after, err := f.Stat()
 	if err != nil || !sameTrackFile(before, after) {
-		return nil, errors.New("library metadata cache changed while opening")
+		return disk, errors.New("library metadata cache changed while opening")
 	}
 	dec := json.NewDecoder(io.LimitReader(f, metadataIndexMaxBytes+1))
 	dec.DisallowUnknownFields()
-	var disk metadataIndexDisk
 	if err = dec.Decode(&disk); err != nil {
-		return nil, err
+		return metadataIndexDisk{}, err
 	}
 	if dec.Decode(new(any)) != io.EOF || dec.InputOffset() > metadataIndexMaxBytes {
-		return nil, errors.New("invalid trailing library cache data")
+		return metadataIndexDisk{}, errors.New("invalid trailing library cache data")
 	}
-	if disk.Version != metadataIndexVersion || disk.Root != logical || disk.ResolvedRoot != resolved || len(disk.Entries) > metadataIndexMaxEntries {
-		return nil, errors.New("library cache schema or root mismatch")
+	if disk.Version != metadataIndexVersion || disk.Root != logical || len(disk.Entries) > metadataIndexMaxEntries ||
+		!filepath.IsAbs(disk.ResolvedRoot) || cleanLibraryRoot(disk.ResolvedRoot) != disk.ResolvedRoot ||
+		len(disk.RootIdentity) > 256 || strings.ContainsRune(disk.RootIdentity, 0) {
+		return metadataIndexDisk{}, errors.New("library cache schema or root mismatch")
 	}
-	handle, err := os.OpenRoot(resolved)
-	if err != nil {
-		return nil, err
-	}
-	defer handle.Close()
-	result := make(libraryIndex, len(disk.Entries))
 	seen := make(map[string]bool, len(disk.Entries))
-	dirs := map[string]bool{}
 	for _, record := range disk.Entries {
 		if !metadataIndexLocal(record.Path) || record.Size < 0 || !record.Mode.IsRegular() || !metadataIndexTrackValid(record.Track) || seen[record.Path] {
-			return nil, errors.New("invalid library metadata cache record")
+			return metadataIndexDisk{}, errors.New("invalid library metadata cache record")
 		}
 		seen[record.Path] = true
+	}
+	return disk, nil
+}
+
+func (disk metadataIndexDisk) identity() libraryRootIdentity {
+	return libraryRootIdentity{resolved: disk.ResolvedRoot, signature: disk.RootIdentity}
+}
+func (disk metadataIndexDisk) index(root string, offline bool) (libraryIndex, error) {
+	var handle *os.Root
+	if !offline {
+		current, err := currentLibraryRootIdentity(root)
+		if err != nil {
+			return nil, err
+		}
+		if !disk.identity().sameLocation(current) {
+			return nil, errors.New("library cache physical location changed")
+		}
+		handle, err = os.OpenRoot(current.resolved)
+		if err != nil {
+			return nil, err
+		}
+		defer handle.Close()
+	}
+	out := make(libraryIndex, len(disk.Entries))
+	dirs := map[string]bool{}
+	for _, record := range disk.Entries {
+		key := filepath.Join(root, filepath.FromSlash(record.Path))
+		if offline {
+			out[key] = indexedTrack{track: record.Track}
+			continue
+		}
 		info, ok := metadataIndexStat(handle, record.Path, dirs)
 		if !ok || info.Size() != record.Size || !info.ModTime().Equal(record.Modified) || info.Mode() != record.Mode {
 			continue
 		}
-		result[filepath.Join(root, filepath.FromSlash(record.Path))] = indexedTrack{info: info, track: record.Track}
+		out[key] = indexedTrack{info: info, track: record.Track}
 	}
-	return result, nil
+	return out, nil
+}
+func loadLibraryIndexCacheAt(filename, root string, offline bool) (libraryIndex, error) {
+	disk, err := readLibraryIndexDisk(filename, root)
+	if err != nil {
+		return nil, err
+	}
+	return disk.index(root, offline)
 }
 
 type metadataIndexLimitedWriter struct {
@@ -185,17 +247,35 @@ func (w *metadataIndexLimitedWriter) Write(p []byte) (int, error) {
 // intentionally excludes playback history, user tag overrides, Telegram,
 // artwork/audio content, and settings. A failed write preserves the old file.
 func saveLibraryIndexCache(dir, root string, index libraryIndex) error {
-	logical, resolved, err := metadataIndexRoot(root)
+	return saveLibraryIndexCacheAt(filepath.Join(dir, metadataIndexFilename), root, index, nil)
+}
+func saveRootLibraryIndexCache(dir, root string, index libraryIndex, expected ...libraryRootIdentity) error {
+	var identity *libraryRootIdentity
+	if len(expected) > 0 {
+		identity = &expected[0]
+	}
+	return saveLibraryIndexCacheAt(rootLibraryIndexCachePath(dir, root), root, index, identity)
+}
+func saveLibraryIndexCacheAt(filename, root string, index libraryIndex, expected *libraryRootIdentity) error {
+	dir := filepath.Dir(filename)
+	logical := cleanLibraryRoot(root)
+	current, err := currentLibraryRootIdentity(root)
 	if err != nil {
 		return err
 	}
+	if expected != nil && !expected.sameLocation(current) {
+		return errors.New("library folder changed before saving cache")
+	}
+	resolved := current.resolved
 	if len(index) > metadataIndexMaxEntries {
 		return errors.New("library cache track limit exceeded")
 	}
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	filename := filepath.Join(dir, metadataIndexFilename)
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return errors.New("unsafe library cache directory")
+	}
 	if old, err := os.Lstat(filename); err == nil && !old.Mode().IsRegular() {
 		return errors.New("unsafe library cache destination")
 	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -221,7 +301,8 @@ func saveLibraryIndexCache(dir, root string, index libraryIndex) error {
 		Version      int    `json:"version"`
 		Root         string `json:"root"`
 		ResolvedRoot string `json:"resolved_root"`
-	}{metadataIndexVersion, logical, resolved})
+		RootIdentity string `json:"root_identity,omitempty"`
+	}{metadataIndexVersion, logical, resolved, current.signature})
 	if err != nil {
 		return err
 	}
@@ -266,4 +347,19 @@ func saveLibraryIndexCache(dir, root string, index libraryIndex) error {
 		return fmt.Errorf("write library cache: %w", err)
 	}
 	return os.Rename(tmp.Name(), filename)
+}
+
+// Remove the specific app-owned cache of a folder no longer configured.
+// Do not touch its directory, its media, legacy cache, or any symlink.
+func removeRootLibraryIndexCache(dir, root string) {
+	if dir == "" || root == "" {
+		return
+	}
+	filename := rootLibraryIndexCachePath(dir, root)
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return
+	}
+	if info, err := os.Lstat(filename); err == nil && info.Mode().IsRegular() {
+		_ = os.Remove(filename)
+	}
 }

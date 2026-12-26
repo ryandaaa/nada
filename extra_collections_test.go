@@ -153,3 +153,31 @@ func TestExtraCollectionsLargeLibrary(t *testing.T) {
 		}
 	}
 }
+
+func TestExtraCollectionsMultipleRoots(t *testing.T) {
+	r1 := filepath.Join(t.TempDir(), "Music")
+	r2 := filepath.Join(t.TempDir(), "Music")
+	a := filepath.Join(r1, "Mixes", "x.wav")
+	b := filepath.Join(r2, "Mixes", "x.wav")
+	d1 := filepath.Join(r1, "root.wav")
+	d2 := filepath.Join(r2, "root.wav")
+	outside := filepath.Join(t.TempDir(), "out.wav")
+	paths := []string{b, d2, a, d1, outside}
+	songs := map[string]track{}
+	for _, k := range paths {
+		songs[k] = track{Genre: "Rock"}
+	}
+	groups := buildExtraCollectionsRoots([]string{r1, r2}, paths, songs)
+	folders := groups[folderCollectionKind]
+	if len(folders) != 5 || folders[0].name != "Music (1)" || folders[1].name != "Music (2)" || folders[0].key == folders[1].key || folders[2].name != "Mixes" || folders[3].name != "Mixes" || folders[2].artist != "Music (1)/Mixes" || folders[3].artist != "Music (2)/Mixes" || folders[2].key == folders[3].key || folders[4].key.Album != "outside" {
+		t.Fatal("multiroot grouping", folders)
+	}
+	for _, g := range folders {
+		if len(g.tracks) != 1 || !validExtraCollectionKey(g.key) || strings.Contains(g.key.Artist, r1) || strings.Contains(g.key.Artist, r2) {
+			t.Fatal("bad root-specific route", g.key)
+		}
+	}
+	if len(groups[genreCollectionKind]) != 1 || len(groups[genreCollectionKind][0].tracks) != 5 {
+		t.Fatal("genres split by folder unexpectedly")
+	}
+}

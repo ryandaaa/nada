@@ -43,6 +43,7 @@ func cloneSettings(v settings) settings {
 	v.LyricImports = maps.Clone(v.LyricImports)
 	v.LyricOffsets = maps.Clone(v.LyricOffsets)
 	v.LooseFiles = slices.Clone(v.LooseFiles)
+	v.AdditionalRoots = slices.Clone(v.AdditionalRoots)
 	v.Likes = maps.Clone(v.Likes)
 	v.Lists = slices.Clone(v.Lists)
 	for i := range v.Lists {

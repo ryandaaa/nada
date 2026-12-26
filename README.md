@@ -1,12 +1,12 @@
 # nada
 
-Native desktop player built with Go and MyGo. Onest is embedded. The sidebar wordmark and launcher initial are custom SVG outlines.
+Native desktop player built with Go and MyGo. Current source milestone: 0.3.21. Onest is embedded. The sidebar wordmark and launcher initial are custom SVG outlines.
 
 ![Nada home](docs/screens/18-Light.png)
 
 ## Debian 13 amd64
 
-For a downloaded package, run `sudo apt install ./nada_0.3.20_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. The optional folder watcher indexes changes automatically; Refresh forces a fresh metadata scan. An unchanged library can reuse its private metadata index at startup.
+For a local Debian package you already have, run `sudo apt install ./nada_VERSION_amd64.deb`. Source checks do not publish packages or releases. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. Add up to eight folders using the Library folder button, Settings → Library, or a directory argument. The first configured folder remains the primary source; removing one removes library membership, not files. A single optional watcher indexes changes and private per-folder metadata caches speed up startup; Refresh re-reads tags.
 
 If building from a checkout, install Go 1.27.3 or later and run
 
@@ -23,11 +23,11 @@ Run `sh packaging/debian.sh` on Debian to build the package in dist. The Linux d
 
 - Categorized Settings for Appearance, Playback, Library, Privacy and Shortcuts. Native command palette can jump to Playback settings.
 - Experimental five-band equalizer (80 Hz, 250 Hz, 1 kHz, 4 kHz, 10 kHz, ±12 dB, Flat/Bass/Vocal/Treble). Actual per-stream PCM biquad filters, conservative headroom, bit-exact disabled bypass, live changes after the decoder buffer. Off by default.
-- Library backup (.nadabackup): import/export a bounded local portable document with playlists/descriptions/likes and local metadata/artwork/imported lyrics. Merge preserves existing data, matches indexed files by root-relative path, and previews the merge. Audio, Telegram data, history and absolute library root are excluded.
-- Explicit Open files, desktop Open With and single-instance handoff support. Up to 256 explicitly chosen standalone local tracks can be retained outside the watched music folder. Native desktop file dialogs and IPC still need physical verification.
+- Library backup (.nadabackup): import/export a bounded local portable document with playlists/descriptions/likes and local metadata/artwork/imported lyrics. Merge preserves existing data, matches indexed files by unique root-relative path across configured sources, skips and reports ambiguous matches, and previews the merge. Audio, Telegram data, history and absolute library root are excluded.
+- Explicit Open files, desktop Open With and single-instance handoff support. Up to 256 explicitly chosen standalone local tracks can be retained outside the watched music folders. Native desktop file dialogs and IPC still need physical verification.
 
 
-- Mature queue: repeat Off/All/One, persisted shuffle permutation without repeats within a cycle, original queue order retained on unshuffle, reorder only upcoming tracks, clear and undo without losing later additions. Off stops after the final track. Previous restarts the current track after three seconds.
+- Mature queue: repeat Off/All/One, persisted shuffle permutation without repeats within a cycle, original queue order retained on unshuffle, reorder only upcoming tracks, clear and undo without losing later additions. Off stops after the final track. Previous restarts the current track after three seconds. Save queue creates a static playlist from the current plus available upcoming tracks in actual playback order, without restarting playback or altering the queue; already played and repeat wraps are excluded.
 - A–B practice loop: temporarily mark a track-relative start/end in the expanded waveform, replay a real native decoder segment (minimum 250ms), clear on outside seek, skip, repeat or sleep activation. Works paused and at 0.75x in native clock tests; not persisted.
 - Explicit Telegram offline download, real byte/speed progress and cancellation; selecting the same track for play promotes that transfer, and stale completions never autoplay. Full download only, no progressive streaming.
 - Save a structured search as a custom smart playlist. The rule updates with your library; playback and M3U export take a snapshot. Portable Nada backup preserves the rule without media or account data.
@@ -48,7 +48,7 @@ Run `sh packaging/debian.sh` on Debian to build the package in dist. The Linux d
 - Playback speed from 0.5× to 2×, optional pitch preservation, stereo pan with center reset; MPRIS Rate reflects actual playback rate. Use the operating system to choose an audio output; a device picker is not implemented.
 
 
-- The music folder is checked every five seconds by a single incremental scanner; unchanged files are not decoded again. Manual Refresh re-reads metadata. Disable automatic watching in Settings. An inaccessible folder retains the last valid index.
+- Configured music folders are checked every five seconds by a single incremental scanner; unchanged files are not decoded again. Disable automatic watching in Settings. Offline folders retain the last valid metadata and playlist/queue references; offline tracks remain visible but are skipped for playback. Reconnect the original location, or explicitly confirm a replacement if its identity changed. No audio files are moved or deleted.
 - Home has local smart playlists: Recently added (first indexed), Most played (playback starts since this version), Never played and Recently played. No listening analytics leave Nada.
 - Edit title, artist, album, album artist, disc number, track number, genre, year and artwork in the Track details panel. Multi-select to apply shared fields. Overrides are saved only in the local Nada config; original audio and images are untouched. Reset restores original tags.
 - Playback settings support ReplayGain Track or Album (tag-based, with peak cap; no automatic analysis). Missing tags remain unchanged. Sleep timer has minute presets or end-of-track; hover over the seek bar for a timestamp. Undo is available after removing a track from a playlist or queue. Saved queue clearing, seek position and volume survive restart.

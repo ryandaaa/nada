@@ -100,3 +100,47 @@ func TestLibraryHealthUnstable25(t *testing.T) {
 		t.Fatalf("changed accepted: %v", err)
 	}
 }
+
+func TestLibraryHealthMultipleRoots33(t *testing.T) {
+	first, second := t.TempDir(), t.TempDir()
+	a := healthFixture(t, first, "a.wav", "data")
+	b := healthFixture(t, second, "b.wav", "data")
+	missingRoot := filepath.Join(t.TempDir(), "missing")
+	missing := filepath.Join(missingRoot, "missing.wav")
+	// A nested symlink in any additional root is rejected even if it points
+	// into another configured root with a valid indexed audio file.
+	alias := filepath.Join(second, "alias")
+	linked := ""
+	if e := os.Symlink(first, alias); e == nil {
+		linked = filepath.Join(alias, "a.wav")
+	}
+	tracks := map[string]track{a: {}, b: {}, missing: {}}
+	if linked != "" {
+		tracks[linked] = track{}
+	}
+	report, e := scanLibraryHealthRoots(context.Background(), []string{first, second, missingRoot}, tracks, healthScanLimits{})
+	if e != nil || report.Scanned != 2 || report.UnavailableRoots != 1 || report.Missing != 1 || !report.Partial || len(report.Exact) != 1 || len(report.Exact[0].Paths) != 2 || report.Exact[0].DistinctFiles != 2 {
+		t.Fatal("multiroot health", report, e)
+	}
+	if linked != "" && report.Unreadable != 1 {
+		t.Fatal("additional root nested symlink followed", report)
+	}
+}
+
+func TestLibraryHealthUnavailableStatusAndAlias33(t *testing.T) {
+	first, second := t.TempDir(), t.TempDir()
+	a := healthFixture(t, first, "a.wav", "data")
+	b := healthFixture(t, second, "b.wav", "data")
+	report, e := scanLibraryHealthRootSnapshot(context.Background(), []string{first, second}, map[string]bool{second: true}, map[string]track{a: {}, b: {}}, healthScanLimits{})
+	if e != nil || report.Scanned != 1 || report.UnavailableRoots != 1 || report.Unreadable != 1 || len(report.Exact) != 0 || !report.Partial {
+		t.Fatal("blocked watcher root read", report, e)
+	}
+	alias := filepath.Join(t.TempDir(), "alias")
+	if e = os.Symlink(first, alias); e != nil {
+		t.Skip("symlink unavailable")
+	}
+	report, e = scanLibraryHealthRoots(context.Background(), []string{first, alias}, map[string]track{a: {}, filepath.Join(alias, "a.wav"): {}}, healthScanLimits{})
+	if e != nil || report.Scanned != 1 || report.UnavailableRoots != 1 || len(report.Exact) != 0 || !report.Partial {
+		t.Fatal("duplicate root alias scanned", report, e)
+	}
+}

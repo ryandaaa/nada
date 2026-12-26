@@ -64,7 +64,7 @@ func (a *app) playlistKeys(p *playlist) []string {
 func (a *app) playSavedPlaylist(p *playlist) bool {
 	keys := a.playlistKeys(p)
 	for _, k := range keys {
-		if _, ok := a.songs[k]; ok {
+		if a.queueTrackAvailable(k) {
 			return a.playCollection(keys, k)
 		}
 	}

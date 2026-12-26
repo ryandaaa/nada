@@ -430,3 +430,82 @@ func TestBackupSmartPlaylistValidation(t *testing.T) {
 		t.Fatal("rule-only import lost query", e)
 	}
 }
+
+func TestBackupMultipleRootsAmbiguity(t *testing.T) {
+	a, one, two := backupLocalFixture(t)
+	otherRoot := filepath.Join(t.TempDir(), "Music")
+	an := filepath.Join(otherRoot, "Collection", "one.wav")
+	bn := filepath.Join(otherRoot, "Collection", "third.wav")
+	if e := os.MkdirAll(filepath.Dir(an), 0700); e != nil {
+		t.Fatal(e)
+	}
+	raw, e := os.ReadFile(one)
+	if e != nil {
+		t.Fatal(e)
+	}
+	for _, k := range []string{an, bn} {
+		if e = os.WriteFile(k, raw, 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+	a.AdditionalRoots = []string{otherRoot}
+	for _, k := range []string{an, bn} {
+		a.paths = append(a.paths, k)
+		a.songs[k] = track{Title: "Additional fixture"}
+	}
+	a.Likes = map[string]bool{one: true, an: true, two: true, bn: true}
+	a.Lists = []playlist{{Name: "Portable", Songs: []string{one, two, an, bn}}}
+	title := "Edited"
+	a.MetadataOverrides = map[string]metadataOverride{one: {Title: &title}, an: {Title: &title}, bn: {Title: &title}}
+	b, r, e := a.buildNadaBackup()
+	if e != nil {
+		t.Fatal(e)
+	}
+	if r.ambiguousRefs != 6 || r.skippedRefs != 6 || r.likes != 2 || r.edits != 1 || !slices.Equal(b.Playlists[0].Songs, []string{"Collection/two.wav", "Collection/third.wav"}) || !strings.Contains(r.detail(), "6 references matched multiple") {
+		t.Fatal("ambiguous export", b, r)
+	}
+	// Import from another source with the same relative path must not pick
+	// whichever configured folder happens to occur first.
+	b.Likes = append(b.Likes, "Collection/one.wav")
+	b.Playlists[0].Songs = append(b.Playlists[0].Songs, "Collection/one.wav")
+	b.Tracks = append(b.Tracks, backupTrack{Path: "Collection/one.wav", Metadata: &metadataOverride{Title: &title}})
+	a.Likes = map[string]bool{}
+	a.MetadataOverrides = nil
+	a.Lists = nil
+	merge, e := a.planBackupMerge(b)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if merge.report.ambiguousRefs != 3 || merge.report.skippedRefs != 3 || merge.likes[one] || merge.likes[an] || merge.metadata[one].Title != nil || merge.metadata[an].Title != nil {
+		t.Fatal("import guessed ambiguous ref", merge.report)
+	}
+	if !merge.likes[two] || !merge.likes[bn] || !slices.Equal(merge.lists[0].Songs, []string{two, bn}) {
+		t.Fatal("unique additional-root refs lost", merge.report)
+	}
+	data, e := json.Marshal(b)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if bytes.Contains(data, []byte(otherRoot)) || bytes.Contains(data, []byte(a.Root)) {
+		t.Fatal("backup leaked root paths")
+	}
+}
+
+func TestBackupUnavailableRootsRemainConservative(t *testing.T) {
+	a, one, two := backupLocalFixture(t)
+	// Even if the old textual path is present again, a root marked unavailable
+	// by the watcher must not be treated as the same indexed media.
+	a.libraryRootStatuses = []libraryRootStatus{{Root: a.Root, Available: false}}
+	idx := a.backupIndex()
+	if _, ok := idx.ref(one); ok {
+		t.Fatal("unavailable source exported")
+	}
+	if _, ok := idx.resolve("Collection/two.wav"); ok {
+		t.Fatal("unavailable target resolved")
+	}
+	a.libraryRootStatuses = []libraryRootStatus{{Root: a.Root, Available: true}}
+	idx = a.backupIndex()
+	if k, ok := idx.resolve("Collection/two.wav"); !ok || k != two {
+		t.Fatal("available target not resolved", k, ok)
+	}
+}

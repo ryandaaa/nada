@@ -10,6 +10,7 @@ import (
 )
 
 type drawerState struct {
+	queueSaveState
 	stock, remoteStock    [len(stockIDs)]ui.ImageSource
 	stockTint, remoteTint [len(stockIDs)]ui.Color
 	requested             [len(stockIDs)]bool
@@ -229,14 +230,18 @@ func (s screen) trackDetails(width float32) {
 		s.trackMetadata(t, s.detailKey)
 		s.telegramOfflineActions(s.detailKey)
 		s.waveform(s.detailKey)
-		b := ui.Row(c.Key("detail-play")).Height(54).Radius(27).Center().Gap(10).Background(s.ink).Label("Play selected track").Cursor(ui.CursorPointer).Focusable().OnClick(s.playDetail)
-		if b.Hovered() {
-			b.Background(s.ink.Mix(s.paper, .15))
+		if s.libraryRootUnavailable(s.detailKey) {
+			s.text("Music folder unavailable").TextColor(s.mut)
+		} else {
+			b := ui.Row(c.Key("detail-play")).Height(54).Radius(27).Center().Gap(10).Background(s.ink).Label("Play selected track").Cursor(ui.CursorPointer).Focusable().OnClick(s.playDetail)
+			if b.Hovered() {
+				b.Background(s.ink.Mix(s.paper, .15))
+			}
+			b.Children(func() {
+				ui.Icon(c, symbols["Play"]).Size(22, 22).TextColor(s.paper)
+				s.text("Play").Font("Onest Bold").FontSize(18).TextColor(s.paper)
+			})
 		}
-		b.Children(func() {
-			ui.Icon(c, symbols["Play"]).Size(22, 22).TextColor(s.paper)
-			s.text("Play").Font("Onest Bold").FontSize(18).TextColor(s.paper)
-		})
 		ui.Row(c).Gap(8).Wrap().Children(func() {
 			s.action("Edit metadata", func() { s.openMetadata(s.detailKey) })
 			s.action("Add to playlist", func() { s.openPicker(s.detailKey) })
@@ -272,12 +277,16 @@ func (s screen) queueView() {
 		s.text(t.Artist).TextColor(s.mut)
 	}
 	next := s.upNext()
-	ui.Row(c).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		s.text("Next up").Font("Onest Bold").Grow(1)
 		if !s.queueEmpty && len(s.Queue) > 0 {
-			s.action("Clear", s.clearQueueWithUndo)
+			if !s.queueSaveOpen && (len(next) > 0 || s.queueTrackAvailable(s.Last) && slices.Contains(s.Queue, s.Last)) {
+				s.action("Save queue", s.beginQueueSave)
+			}
+			s.action("Clear", func() { s.cancelQueueSave(); s.clearQueueWithUndo() })
 		}
 	})
+	s.queuePlaylistForm()
 	if len(next) == 0 {
 		label := "Queue is empty"
 		if s.repeatMode() == repeatAll && !s.queueEmpty && len(s.Queue) > 0 {

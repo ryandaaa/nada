@@ -96,7 +96,7 @@ func (a *app) applyOpenedFiles(result openedFiles, play bool) {
 			a.paths = append(a.paths, k)
 		}
 		a.setOriginalTrack(k, t)
-		if !withinRoot(a.Root, k) && !slices.Contains(a.LooseFiles, k) && len(a.LooseFiles) < maxExplicitFiles {
+		if a.libraryRootForPath(k) == "" && !slices.Contains(a.LooseFiles, k) && len(a.LooseFiles) < maxExplicitFiles {
 			a.LooseFiles = append(a.LooseFiles, k)
 		}
 	}

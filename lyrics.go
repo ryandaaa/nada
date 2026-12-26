@@ -125,7 +125,7 @@ func (a *app) loadLyrics(k, path string) {
 			doc = parseLyrics(b, filepath.Ext(name) == ".lrc")
 		}
 	}
-	if len(doc.Lines) == 0 {
+	if len(doc.Lines) == 0 && !a.libraryRootUnavailable(k) {
 		doc = sidecarLyrics(path)
 	}
 	a.lyricMessage = ""
@@ -140,6 +140,9 @@ func validLyricName(name string) bool {
 	return (ext == ".lrc" || ext == ".txt") && len(name) == 64+len(ext) && strings.Trim(name[:64], "0123456789abcdef") == ""
 }
 func (a *app) lyricSourcePath(k string) string {
+	if a.libraryRootUnavailable(k) {
+		return ""
+	}
 	if p := a.cachedTrackPath(k); p != "" {
 		return p
 	}

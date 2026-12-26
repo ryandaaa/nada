@@ -166,7 +166,7 @@ func (a *app) queueOrder() []string {
 
 func (a *app) queueTrackAvailable(key string) bool {
 	_, ok := a.songs[key]
-	return key != "" && ok
+	return key != "" && ok && !a.libraryRootUnavailable(key)
 }
 
 // Return a candidate, not an advanced cursor: Last changes only once

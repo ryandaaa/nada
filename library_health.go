@@ -31,12 +31,14 @@ type healthDuplicateGroup struct {
 type libraryHealthReport struct {
 	Exact, Possible                                 []healthDuplicateGroup
 	Scanned, Missing, Unreadable, Unstable, Skipped int
+	UnavailableRoots                                int
 	HashedBytes                                     int64
 	Partial                                         bool
 }
 type healthCandidate struct {
 	path, rel string
 	info      fs.FileInfo
+	handle    *os.Root
 }
 
 func healthNormalized(s string) string {
@@ -134,6 +136,24 @@ var errHealthUnstable = errors.New("file changed during duplicate scan")
 // other data, or uses remote media. Candidates are grouped by size before
 // hashing; most unique music files require only a stat, not a content read.
 func scanLibraryHealth(ctx context.Context, root string, tracks map[string]track, limits healthScanLimits) (libraryHealthReport, error) {
+	var roots []string
+	if root != "" {
+		roots = []string{root}
+	}
+	return scanLibraryHealthRoots(ctx, roots, tracks, limits)
+}
+
+type healthRootScope struct {
+	logical, resolved string
+	info              fs.FileInfo
+	handle            *os.Root
+	err               error
+}
+
+func scanLibraryHealthRoots(ctx context.Context, roots []string, tracks map[string]track, limits healthScanLimits) (libraryHealthReport, error) {
+	return scanLibraryHealthRootSnapshot(ctx, roots, nil, tracks, limits)
+}
+func scanLibraryHealthRootSnapshot(ctx context.Context, roots []string, blocked map[string]bool, tracks map[string]track, limits healthScanLimits) (libraryHealthReport, error) {
 	var report libraryHealthReport
 	if limits.MaxFiles <= 0 || limits.MaxFiles > healthDefaultMaxFiles {
 		limits.MaxFiles = healthDefaultMaxFiles
@@ -147,32 +167,59 @@ func scanLibraryHealth(ctx context.Context, root string, tracks map[string]track
 	if err := ctx.Err(); err != nil {
 		return report, err
 	}
-	var handle *os.Root
-	var logical string
-	var rootInfo fs.FileInfo
-	if root != "" {
-		var err error
-		logical, err = filepath.Abs(root)
-		if err != nil {
-			return report, err
+	scopes := make([]healthRootScope, 0, len(roots))
+	seenRoots := map[string]bool{}
+	for _, root := range roots {
+		if err := ctx.Err(); err != nil {
+			return libraryHealthReport{}, err
+		}
+		if root == "" || uncPath(root) || !filepath.IsAbs(root) {
+			report.UnavailableRoots++
+			report.Partial = true
+			continue
+		}
+		logical := filepath.Clean(root)
+		if seenRoots[logical] {
+			continue
+		}
+		seenRoots[logical] = true
+		scope := healthRootScope{logical: logical}
+		if blocked[logical] {
+			scope.err = errors.New("music folder unavailable in current index")
+			report.UnavailableRoots++
+			report.Partial = true
+			scopes = append(scopes, scope)
+			continue
 		}
 		resolved, err := filepath.EvalSymlinks(logical)
-		if err != nil {
-			return report, err
+		scope.resolved = resolved
+		if err == nil {
+			scope.info, err = os.Stat(resolved)
 		}
-		rootInfo, err = os.Stat(resolved)
-		if err != nil {
-			return report, err
+		if err == nil {
+			for _, previous := range scopes {
+				if previous.handle != nil && (os.SameFile(previous.info, scope.info) || rootsOverlap(previous.resolved, scope.resolved)) {
+					err = errors.New("music folder aliases another configured root")
+					break
+				}
+			}
 		}
-		handle, err = os.OpenRoot(resolved)
-		if err != nil {
-			return report, err
+		if err == nil {
+			scope.handle, err = os.OpenRoot(resolved)
 		}
-		defer handle.Close()
+		if err != nil {
+			scope.err = err
+			report.UnavailableRoots++
+			report.Partial = true
+		} else {
+			defer scope.handle.Close()
+		}
+		scopes = append(scopes, scope)
 	}
+
 	paths := make([]string, 0, len(tracks))
 	for path := range tracks {
-		if filepath.IsAbs(path) && musicFile(path) {
+		if filepath.IsAbs(path) && !uncPath(path) && musicFile(path) {
 			paths = append(paths, path)
 		}
 	}
@@ -194,12 +241,30 @@ func scanLibraryHealth(ctx context.Context, root string, tracks map[string]track
 		}
 		seen[filepath.Clean(path)] = true
 		c := healthCandidate{path: path}
-		if handle != nil {
-			if rel, e := filepath.Rel(logical, path); e == nil && filepath.IsLocal(rel) {
-				c.rel = rel
+		// Legacy nested roots use the most-specific logical owner. An
+		// unavailable root is still an owner: never fall back to raw paths.
+		var owner *healthRootScope
+		for i := range scopes {
+			scope := &scopes[i]
+			if rel, e := filepath.Rel(scope.logical, path); e == nil && filepath.IsLocal(rel) && rel != "." {
+				if owner == nil || len(scope.logical) > len(owner.logical) {
+					owner = scope
+					c.rel = rel
+				}
 			}
 		}
-		info, err := healthCandidateInfo(handle, c)
+		if owner != nil {
+			if owner.err != nil {
+				if errors.Is(owner.err, fs.ErrNotExist) {
+					report.Missing++
+				} else {
+					report.Unreadable++
+				}
+				continue
+			}
+			c.handle = owner.handle
+		}
+		info, err := healthCandidateInfo(c.handle, c)
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
 				report.Missing++
@@ -246,7 +311,7 @@ func scanLibraryHealth(ctx context.Context, root string, tracks map[string]track
 				report.Skipped++
 				continue
 			}
-			hash, n, err := healthHash(ctx, handle, c, buf)
+			hash, n, err := healthHash(ctx, c.handle, c, buf)
 			report.HashedBytes += n
 			if err != nil {
 				if ctx.Err() != nil {
@@ -269,7 +334,7 @@ func scanLibraryHealth(ctx context.Context, root string, tracks map[string]track
 			var distinct []fs.FileInfo
 			countDistinct := len(match) <= 500
 			for _, c := range match {
-				latest, e := healthCandidateInfo(handle, c)
+				latest, e := healthCandidateInfo(c.handle, c)
 				if e != nil || !sameTrackFile(c.info, latest) {
 					report.Unstable++
 					continue
@@ -319,12 +384,16 @@ func scanLibraryHealth(ctx context.Context, root string, tracks map[string]track
 	order := func(a, b healthDuplicateGroup) int { return strings.Compare(a.Paths[0], b.Paths[0]) }
 	slices.SortFunc(report.Exact, order)
 	slices.SortFunc(report.Possible, order)
-	if handle != nil {
-		info, err := os.Stat(logical)
-		if err != nil || !os.SameFile(rootInfo, info) {
+	for _, scope := range scopes {
+		if scope.handle == nil {
+			continue
+		}
+		info, err := os.Stat(scope.logical)
+		if err != nil || !os.SameFile(scope.info, info) {
 			return libraryHealthReport{}, errHealthUnstable
 		}
 	}
+
 	if err := ctx.Err(); err != nil {
 		return libraryHealthReport{}, err
 	}

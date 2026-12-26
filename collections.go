@@ -248,7 +248,7 @@ func (a *app) ensureCollectionKind(kind string) {
 	if a.collectionsByKind == nil {
 		a.collectionsByKind = map[string][]*musicCollection{}
 	}
-	groups := buildExtraCollections(a.Root, a.paths, a.songs)
+	groups := buildExtraCollectionsRoots(a.activeLibraryRoots(), a.paths, a.songs)
 	for kind, items := range groups {
 		a.collectionsByKind[kind] = items
 		for _, g := range items {
@@ -421,7 +421,7 @@ func (a *app) collectionArtwork(g *musicCollection, allowLoad bool) ui.ImageSour
 	// ui.List supplies only visible tile rows. Start no more than two
 	// native embedded-art decodes in the background; headless test renders
 	// use the six bundled local fallback covers.
-	if !allowLoad || a.win == nil || a.collectionsActiveLoads >= collectionCoverWorkers || a.collectionsLoading[k] {
+	if !allowLoad || a.libraryRootUnavailable(k) || a.win == nil || a.collectionsActiveLoads >= collectionCoverWorkers || a.collectionsLoading[k] {
 		return fallback
 	}
 	path := k
@@ -444,7 +444,9 @@ func (a *app) collectionArtwork(g *musicCollection, allowLoad bool) ui.ImageSour
 			a.collectionsActiveLoads--
 			if a.collectionsEpoch == epoch {
 				delete(a.collectionsLoading, k)
-				a.rememberCollectionArtwork(k, img)
+				if !a.libraryRootUnavailable(k) {
+					a.rememberCollectionArtwork(k, img)
+				}
 			}
 			a.refresh()
 		})

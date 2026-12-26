@@ -60,7 +60,7 @@ type backupTrack struct {
 type backupReport struct {
 	playlists, likes, edits, lyrics, offsets, assets      int
 	skippedRefs, skippedAssets, conflicts, duplicateLists int
-	smartPlaylists, renamedLists                          int
+	smartPlaylists, renamedLists, ambiguousRefs           int
 }
 
 func (r backupReport) overview(verb string) string {
@@ -71,7 +71,10 @@ func (r backupReport) overview(verb string) string {
 	return fmt.Sprintf("%s %s, %d liked tracks, %d metadata edits, %d lyric imports, %d lyric offsets, and %d included artwork/text files.", verb, playlists, r.likes, r.edits, r.lyrics, r.offsets, r.assets)
 }
 func (r backupReport) detail() string {
-	detail := fmt.Sprintf("%d unavailable/nonlocal references and %d unavailable assets skipped. %d existing edits kept; %d identical playlists skipped.", r.skippedRefs, r.skippedAssets, r.conflicts, r.duplicateLists)
+	detail := fmt.Sprintf("%d unavailable, nonlocal or ambiguous references and %d unavailable assets skipped. %d existing edits kept; %d identical playlists skipped.", r.skippedRefs, r.skippedAssets, r.conflicts, r.duplicateLists)
+	if r.ambiguousRefs > 0 {
+		detail += fmt.Sprintf(" %d references matched multiple library roots and were not guessed.", r.ambiguousRefs)
+	}
 	if r.renamedLists > 0 {
 		detail += fmt.Sprintf(" %d name conflicts imported as separate playlists.", r.renamedLists)
 	}
@@ -102,52 +105,74 @@ func validBackupRef(v string) bool {
 	return true
 }
 
-type backupIndex struct{ byRef, byKey map[string]string }
+type backupIndex struct {
+	byRef, byKey                 map[string]string
+	ambiguousRefs, ambiguousKeys map[string]bool
+	unavailableKeys              map[string]bool
+}
 
 func (a *app) backupIndex() backupIndex {
-	out := backupIndex{map[string]string{}, map[string]string{}}
-	if a.Root == "" || uncPath(a.Root) {
-		return out
-	}
-	root, e := filepath.Abs(a.Root)
-	if e != nil {
-		return out
-	}
-	ambiguous := map[string]bool{}
+	out := backupIndex{byRef: map[string]string{}, byKey: map[string]string{}, ambiguousRefs: map[string]bool{}, ambiguousKeys: map[string]bool{}, unavailableKeys: map[string]bool{}}
+	roots := a.activeLibraryRoots()
+	// Collect all possible indexed root-relative refs before exporting or
+	// resolving any. A duplicate relative path in a different root must
+	// never silently resolve to whichever folder happens to be first.
+	preferred := map[string]string{}
 	for _, k := range a.paths {
-		if _, ok := a.songs[k]; !ok || strings.HasPrefix(k, "tg:") || uncPath(k) || !musicFile(k) {
+		if _, ok := a.songs[k]; !ok || strings.HasPrefix(k, "tg:") || uncPath(k) || !musicFile(k) || !filepath.IsAbs(k) {
 			continue
 		}
-		abs, e := filepath.Abs(k)
-		if e != nil {
-			continue
+		owner := extraFolderRoot(roots, k)
+		if a.libraryRootUnavailable(k) {
+			out.unavailableKeys[k] = true
 		}
-		if ref, e := filepath.Rel(root, abs); e == nil {
+		for _, root := range roots {
+			if uncPath(root) {
+				continue
+			}
+			ref, e := filepath.Rel(root, k)
+			if e != nil || !filepath.IsLocal(ref) {
+				continue
+			}
 			ref = filepath.ToSlash(ref)
-			if !validBackupRef(ref) || ambiguous[ref] {
+			if !validBackupRef(ref) {
+				continue
+			}
+			if root == owner {
+				preferred[k] = ref
+			}
+			if out.ambiguousRefs[ref] {
 				continue
 			}
 			if prior, ok := out.byRef[ref]; ok && prior != k {
-				delete(out.byKey, prior)
 				delete(out.byRef, ref)
-				ambiguous[ref] = true
+				out.ambiguousRefs[ref] = true
 				continue
 			}
-			out.byRef[ref], out.byKey[k] = k, ref
+			out.byRef[ref] = k
+		}
+	}
+	for k, ref := range preferred {
+		if out.ambiguousRefs[ref] {
+			out.ambiguousKeys[k] = true
+			continue
+		}
+		if out.byRef[ref] == k {
+			out.byKey[k] = ref
 		}
 	}
 	return out
 }
 func (idx backupIndex) ref(k string) (string, bool) {
 	v, ok := idx.byKey[k]
-	return v, ok && m3uTrackAvailable(k)
+	return v, ok && !idx.unavailableKeys[k] && m3uTrackAvailable(k)
 }
 func (idx backupIndex) resolve(ref string) (string, bool) {
 	if !validBackupRef(ref) {
 		return "", false
 	}
 	k, ok := idx.byRef[ref]
-	return k, ok && m3uTrackAvailable(k)
+	return k, ok && !idx.unavailableKeys[k] && m3uTrackAvailable(k)
 }
 
 func validBackupArt(name string) bool {
@@ -409,6 +434,9 @@ func (a *app) buildNadaBackup() (nadaBackup, backupReport, error) {
 			ref, ok := idx.ref(k)
 			if !ok {
 				report.skippedRefs++
+				if idx.ambiguousKeys[k] {
+					report.ambiguousRefs++
+				}
 				continue
 			}
 			if seen[ref] {
@@ -433,6 +461,9 @@ func (a *app) buildNadaBackup() (nadaBackup, backupReport, error) {
 			report.likes++
 		} else {
 			report.skippedRefs++
+			if idx.ambiguousKeys[k] {
+				report.ambiguousRefs++
+			}
 		}
 	}
 	slices.Sort(b.Likes)
@@ -454,6 +485,9 @@ func (a *app) buildNadaBackup() (nadaBackup, backupReport, error) {
 		ref, ok := idx.ref(k)
 		if !ok {
 			report.skippedRefs++
+			if idx.ambiguousKeys[k] {
+				report.ambiguousRefs++
+			}
 			continue
 		}
 		entry := backupTrack{Path: ref}
@@ -671,6 +705,9 @@ func (a *app) planBackupMerge(b nadaBackup) (backupMerge, error) {
 			k, ok := idx.resolve(ref)
 			if !ok {
 				p.report.skippedRefs++
+				if idx.ambiguousRefs[ref] {
+					p.report.ambiguousRefs++
+				}
 				continue
 			}
 			if seen[k] {
@@ -716,6 +753,9 @@ func (a *app) planBackupMerge(b nadaBackup) (backupMerge, error) {
 		k, ok := idx.resolve(ref)
 		if !ok {
 			p.report.skippedRefs++
+			if idx.ambiguousRefs[ref] {
+				p.report.ambiguousRefs++
+			}
 			continue
 		}
 		if !p.likes[k] {
@@ -727,6 +767,9 @@ func (a *app) planBackupMerge(b nadaBackup) (backupMerge, error) {
 		k, ok := idx.resolve(v.Path)
 		if !ok {
 			p.report.skippedRefs++
+			if idx.ambiguousRefs[v.Path] {
+				p.report.ambiguousRefs++
+			}
 			continue
 		}
 		if v.Metadata != nil {
@@ -960,7 +1003,7 @@ func (a *app) importNadaBackup() {
 			a.backupError(e)
 			return
 		}
-		yes, e := a.backupMessage("Merge library backup", p.report.overview("Add"), p.report.detail()+"\nExisting playlists and edits are preserved. Static tracks must be indexed in your current music folder; smart rules use the current library.", []string{"Merge", "Cancel"})
+		yes, e := a.backupMessage("Merge library backup", p.report.overview("Add"), p.report.detail()+"\nExisting playlists and edits are preserved. Static tracks must match uniquely in your configured music folders; smart rules use the current library.", []string{"Merge", "Cancel"})
 		if e != nil {
 			a.backupError(e)
 			return

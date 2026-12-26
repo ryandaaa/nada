@@ -26,6 +26,9 @@ func decodeArtworkJob(job artworkJob) (ui.ImageSource, ui.Color) {
 	return art, scratch.tint
 }
 func (a *app) queueArtwork(role, key, path string) {
+	if a.libraryRootUnavailable(key) {
+		path = ""
+	}
 	var gen uint64
 	if role == "current" {
 		a.artGeneration++
@@ -63,6 +66,9 @@ func (a *app) nextArtworkJob() {
 	if job == nil {
 		return
 	}
+	if a.libraryRootUnavailable(job.key) {
+		job.path = ""
+	}
 	a.artworkBusy = true
 	go func(j artworkJob) {
 		art, tint := decodeArtworkJob(j)
@@ -70,6 +76,9 @@ func (a *app) nextArtworkJob() {
 	}(*job)
 }
 func (a *app) acceptArtwork(job artworkJob, art ui.ImageSource, tint ui.Color) {
+	if job.path != "" && a.libraryRootUnavailable(job.key) {
+		return
+	}
 	if job.role == "current" {
 		if job.key != a.Last || job.generation != a.artGeneration {
 			return

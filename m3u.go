@@ -139,7 +139,7 @@ type m3uLocalIndex map[string]string
 func buildM3ULocalIndex(a *app) m3uLocalIndex {
 	index := m3uLocalIndex{}
 	for _, k := range a.paths {
-		if _, exists := a.songs[k]; !exists || uncPath(k) || m3uHasScheme(k) &&
+		if _, exists := a.songs[k]; !exists || a.libraryRootUnavailable(k) || uncPath(k) || m3uHasScheme(k) &&
 			!(runtime.GOOS == "windows" && filepath.IsAbs(k)) || !musicFile(k) {
 			continue
 		}

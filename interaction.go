@@ -11,7 +11,9 @@ import (
 
 type uiState struct {
 	drawerState
-	settingsSection string
+	settingsSection    string
+	libraryRemoveRoot  string
+	libraryReplaceRoot string
 	waveformState
 	collectionsState
 	commandState
@@ -48,6 +50,8 @@ func init() {
 func (a *app) resetPage() {
 	a.resetEdit()
 	a.confirmHistory = false
+	a.libraryRemoveRoot = ""
+	a.libraryReplaceRoot = ""
 	a.sourceOpen = false
 	a.browseOpen = false
 	a.sleepMenu = false
@@ -223,21 +227,9 @@ func (s screen) playbackSettingsPage() {
 func (s screen) librarySettingsPage() {
 	c := s.c
 	s.head("Library")
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Grow(1).Basis(0).Gap(5).Children(func() {
-			s.text("Music folder").Font("Onest Bold")
-			root := s.Root
-			if root == "" {
-				root = "Not selected"
-			}
-			s.text(root).TextColor(s.mut).FontSize(13).Tooltip(root)
-		})
-		s.action("Choose folder", s.folder)
-		s.action("Open files", s.chooseAudioFiles)
-		s.button("Refresh", "", false, s.reload)
-	})
+	s.libraryFolders()
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		s.text("Automatically watch music folder").Grow(1)
+		s.text("Automatically watch music folders").Grow(1)
 		s.option(map[bool]string{true: "Off", false: "On"}[s.DisableFolderWatch], !s.DisableFolderWatch, func() {
 			s.DisableFolderWatch = !s.DisableFolderWatch
 			s.save()
@@ -246,7 +238,7 @@ func (s screen) librarySettingsPage() {
 			}
 		})
 	})
-	s.text("New or changed audio is indexed automatically. Cached metadata speeds up startup; Refresh re-reads tags. Original files are unchanged.").FontSize(12).TextColor(s.mut)
+	ui.Text(c, "New or changed audio is indexed automatically. Cached metadata speeds up startup; Refresh re-reads tags. Original files are unchanged.").Font("Onest").FontSize(12).TextColor(s.mut)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() { s.text("Playlist portability").Grow(1); s.action("Import M3U", s.importM3U) })
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() { s.text("Telegram library").Grow(1); s.action("Manage Telegram", func() { s.nav("Telegram") }) })
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -259,7 +251,7 @@ func (s screen) privacySettingsPage() {
 	c := s.c
 	s.head("Privacy")
 	s.text("Fullscreen backgrounds").Font("Onest Bold")
-	s.text("Online artwork sends title and artist to iTunes Search. Picsum receives only a number.").FontSize(12).TextColor(s.mut)
+	ui.Text(c, "Online artwork sends title and artist to iTunes Search. Picsum receives only a number.").Font("Onest").FontSize(12).TextColor(s.mut)
 	ui.Row(c).Gap(8).Children(func() {
 		s.option("Online", !s.NoOnlineArt, func() { s.setOnlineArt(true); s.save() })
 		s.option("Local only", s.NoOnlineArt, func() { s.setOnlineArt(false); s.save() })
@@ -313,6 +305,9 @@ func (s screen) meter() {
 	})
 }
 func (a *app) show(p string) {
+	if p != "Queue" {
+		a.cancelQueueSave()
+	}
 	a.panel = p
 	if p != "" {
 		a.leaving = p

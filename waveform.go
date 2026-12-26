@@ -51,8 +51,8 @@ type waveformState struct {
 }
 
 func (a *app) waveformFile(key string) waveformKey {
-	if key == "" {
-		return waveformKey{}
+	if key == "" || a.libraryRootUnavailable(key) {
+		return waveformKey{track: key}
 	}
 	path := key
 	if strings.HasPrefix(key, "tg:") {
@@ -355,7 +355,11 @@ func (s screen) waveform(k string) {
 		s.abLoopControls()
 	}
 	if target.path == "" {
-		ui.Text(c, "Waveform becomes available after download.").Font("Onest").FontSize(12).TextColor(s.mut)
+		label := "Waveform becomes available after download."
+		if s.libraryRootUnavailable(k) {
+			label = "Waveform becomes available when the folder reconnects."
+		}
+		ui.Text(c, label).Font("Onest").FontSize(12).TextColor(s.mut)
 		return
 	}
 	r, ok := s.waveformCache[target]

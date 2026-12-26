@@ -59,13 +59,17 @@ func main() {
 		log.Fatal(e)
 	}
 	a := newApp(filepath.Join(config, "Nada"))
-	if a.Root == "" {
-		a.Root = filepath.Join(home, "Music")
-	}
 	wd, _ := os.Getwd()
 	files, folder := resolveAudioArgs(os.Args[1:], wd)
 	if folder != "" && len(files) == 0 {
-		a.Root = folder
+		// Explicit directory launch adds the selected location instead of
+		// overwriting a previously configured music collection.
+		if _, err := a.configureLibraryRoot(folder); err != nil {
+			a.msg = err.Error()
+		}
+	}
+	if a.Root == "" {
+		a.Root = filepath.Join(home, "Music")
 	}
 	mygo.App.OnSecondInstance(func(args []string, workingDir string) {
 		if a.win != nil {
@@ -76,8 +80,10 @@ func main() {
 		if len(next) > 0 {
 			a.openFiles(next, true)
 		} else if folder != "" {
-			a.Root = folder
-			a.reload()
+			if err := a.addLibraryRoot(folder); err != nil {
+				a.msg = err.Error()
+				a.refresh()
+			}
 		}
 	})
 	mygo.App.OnOpenFile(func(path string) { f, _ := resolveAudioArgs([]string{path}, wd); a.openFiles(f, true) })

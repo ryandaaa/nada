@@ -56,6 +56,7 @@ type settings struct {
 	CanvasMode                  string
 	NoOnlineArt                 bool
 	Root                        string
+	AdditionalRoots             []string `json:",omitempty"`
 	Dark, Slim, Shuffle, Repeat bool
 	Volume                      float64
 	Likes                       map[string]bool
@@ -111,6 +112,7 @@ type app struct {
 	pendingOpenPlay                    bool
 	scanning                           bool
 	unsupportedAudio                   int
+	libraryRootStatuses                []libraryRootStatus
 }
 
 func newApp(dir string) *app {
@@ -118,6 +120,7 @@ func newApp(dir string) *app {
 	a.Volume = .72
 	a.NoOnlineArt = true
 	a.settings, a.stateStore = loadStateStore(dir, a.settings)
+	a.normalizeLibraryRootSettings()
 	if a.GaplessEnabled {
 		a.CrossfadeSeconds = 0
 	}
@@ -255,11 +258,13 @@ func (a *app) refresh() {
 		a.win.Invalidate()
 	}
 }
-func (a *app) reload()     { a.reloadWithCache(false) }
-func (a *app) coldReload() { a.reloadWithCache(true) }
-func (a *app) reloadWithCache(cold bool) {
+func (a *app) reload()                   { a.reloadWithCache(false) }
+func (a *app) coldReload()               { a.reloadWithCache(true) }
+func (a *app) reloadWithCache(cold bool) { a.reloadLibraryRoots(cold, nil) }
+func (a *app) reloadLibraryRoots(cold bool, rebind map[string]libraryRootIdentity) {
 	a.invalidateHealth()
-	a.detachGapless()
+	// Wait for the scan before deciding whether an open gapless stream is
+	// affected; reopening an unverified mountpoint would be unsafe.
 	a.cancelCrossfade()
 	a.generation++
 	a.scanning = true
@@ -269,26 +274,59 @@ func (a *app) reloadWithCache(cold bool) {
 			mygo.RunOnMain(func() { a.applyWatchResult(result) })
 		})
 	}
-	a.watcher.submit(libraryWatchRequest{root: a.Root, generation: a.generation, watch: !a.DisableFolderWatch, cacheDir: a.dir, cold: cold})
+	roots := a.activeLibraryRoots()
+	var protect []string
+	for _, root := range roots {
+		if withinRoot(root, a.Last) || slices.ContainsFunc(a.Queue, func(k string) bool { return withinRoot(root, k) }) {
+			protect = append(protect, root)
+		}
+	}
+	a.watcher.submit(libraryWatchRequest{root: a.Root, roots: roots, protect: protect, rebind: rebind, generation: a.generation, watch: !a.DisableFolderWatch, cacheDir: a.dir, cold: cold})
 }
 func (a *app) applyWatchResult(result libraryWatchResult) {
-	if result.generation != a.generation || result.root != a.Root {
+	if result.generation != a.generation || result.root != a.Root ||
+		(result.rootStatuses != nil && !slices.Equal(result.roots, a.activeLibraryRoots())) {
 		return
 	}
 	a.scanning = false
-	if result.err != nil {
+	if result.err != nil && result.rootStatuses == nil {
+		// Compatibility with a direct single-root error result.
 		a.msg = "Music folder unavailable. Existing library retained."
 		a.refresh()
 		return
 	}
 	a.cancelCrossfade()
 	a.msg = ""
-	if r := a.gaplessActive(); r != nil && slices.ContainsFunc(r.keys, func(k string) bool {
-		return slices.Contains(result.updated, k) || slices.Contains(result.removed, k)
-	}) {
-		a.detachGapless()
+	wasOffline := a.libraryRootUnavailable(a.Last)
+	statusChanged := result.rootStatuses != nil && !slices.Equal(a.libraryRootStatuses, result.rootStatuses)
+	if result.rootStatuses != nil {
+		a.libraryRootStatuses = slices.Clone(result.rootStatuses)
 	}
-	if result.changed() {
+	if a.player != nil && statusChanged {
+		if a.libraryRootUnavailable(a.Last) {
+			// An already-open stream may finish, but repeat/AB loops must
+			// not indefinitely replay a now unavailable source.
+			a.player.SetLoop(false)
+			a.abLoopState = abLoopState{}
+		} else if wasOffline {
+			a.player.SetLoop(a.repeatMode() == repeatOne && !a.sleepAtEnd)
+		}
+	}
+	if r := a.gaplessActive(); r != nil && slices.ContainsFunc(r.keys, func(k string) bool {
+		return a.libraryRootUnavailable(k) || slices.Contains(result.updated, k) || slices.Contains(result.removed, k)
+	}) {
+		if a.libraryRootUnavailable(a.Last) || slices.Contains(result.removed, a.Last) {
+			// Never reopen a retargeted or missing volume. Preserve resume
+			// position; a later available-root scan makes it playable again.
+			a.syncGapless()
+			pos := a.trackPosition()
+			a.close()
+			a.Position = pos
+		} else {
+			a.detachGapless()
+		}
+	}
+	if result.changed() || statusChanged {
 		a.invalidateHealth()
 	}
 	a.invalidateWaveformTracks(result.updated, result.removed)
@@ -298,7 +336,7 @@ func (a *app) applyWatchResult(result libraryWatchResult) {
 	a.mergeExplicitFiles()
 	a.applyMetadataOverrides()
 	a.mergeTG()
-	if _, ok := a.songs[a.Last]; !ok && !strings.HasPrefix(a.Last, "tg:") {
+	if _, ok := a.songs[a.Last]; !ok && !strings.HasPrefix(a.Last, "tg:") && !a.libraryRootUnavailable(a.Last) {
 		a.close()
 		a.Last = ""
 		a.tint = ui.Transparent
@@ -306,34 +344,47 @@ func (a *app) applyWatchResult(result libraryWatchResult) {
 		a.Position = 0
 		a.artwork = nil
 	}
-	if a.Last != "" && a.player == nil {
+	if a.Last != "" && a.player == nil && !a.libraryRootUnavailable(a.Last) {
 		path := a.Last
 		if cached := a.cachedTrackPath(a.Last); cached != "" {
 			path = cached
 		}
 		a.loadArt(path)
 	}
-	if slices.Contains(result.updated, a.Last) && a.player != nil {
+	if slices.Contains(result.updated, a.Last) && a.player != nil && !a.libraryRootUnavailable(a.Last) {
 		a.loadArt(a.Last)
 	}
-	if slices.Contains(result.updated, a.detailKey) {
+	if slices.Contains(result.updated, a.detailKey) && !a.libraryRootUnavailable(a.detailKey) {
 		a.detailArt = nil
 		if a.panel == "Track details" {
 			a.inspectTrack(a.detailKey)
 		}
 	}
-	a.Queue = slices.DeleteFunc(a.Queue, func(k string) bool { _, ok := a.songs[k]; return !ok && !strings.HasPrefix(k, "tg:") })
+	a.Queue = slices.DeleteFunc(a.Queue, func(k string) bool {
+		_, ok := a.songs[k]
+		return !ok && !strings.HasPrefix(k, "tg:") && !a.libraryRootUnavailable(k)
+	})
 	a.syncShuffleOrder()
+	offline := 0
+	for _, status := range a.libraryRootStatuses {
+		if !status.Available {
+			offline++
+		}
+	}
+	if offline > 0 && a.msg == "" {
+		a.msg = fmt.Sprintf("%d of %d music folders unavailable. Cached metadata and playback references retained.", offline, len(a.libraryRootStatuses))
+	}
 	a.save()
 	a.refresh()
 }
 func (a *app) folder() {
-	paths, e := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Music folder", Directory: true})
+	paths, e := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.win, Title: "Add music folder", Directory: true})
 	if e != nil {
 		a.msg = e.Error()
 	} else if len(paths) > 0 {
-		a.Root = paths[0]
-		a.reload()
+		if err := a.addLibraryRoot(paths[0]); err != nil {
+			a.msg = err.Error()
+		}
 	}
 }
 func (a *app) current() *playlist {
@@ -476,6 +527,11 @@ func (a *app) close() {
 }
 func (a *app) start(k string) bool {
 	a.cancelCrossfade()
+	if a.libraryRootUnavailable(k) {
+		a.pendingPlayback = nil
+		a.msg = "Music folder unavailable. Reconnect it before playing this track."
+		return false
+	}
 	if _, ok := a.songs[k]; !ok {
 		return false
 	}
@@ -619,8 +675,16 @@ func (a *app) step(delta int) {
 	}
 	if len(a.Queue) == 0 && !a.queueEmpty {
 		keys := a.visible()
-		if len(keys) > 0 && delta > 0 {
-			a.playCollection(keys, keys[0])
+		if delta > 0 {
+			for _, k := range keys {
+				if a.queueTrackAvailable(k) {
+					a.playCollection(keys, k)
+					return
+				}
+			}
+			if len(keys) > 0 {
+				a.msg = "No available tracks. Reconnect the music folder."
+			}
 		}
 		return
 	}
@@ -654,6 +718,10 @@ func (a *app) toggle() {
 		}
 	}
 	if a.player == nil {
+		if a.libraryRootUnavailable(a.Last) {
+			a.msg = "Reconnect the music folder before resuming this track."
+			return
+		}
 		if _, ok := a.songs[a.Last]; ok {
 			a.resumeSaved(a.Last, a.Position)
 		} else {

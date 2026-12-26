@@ -3,7 +3,9 @@ package main
 import (
 	"github.com/godbus/dbus/v5"
 	"os"
+	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestMPRIS(t *testing.T) {
@@ -55,5 +57,21 @@ func TestMPRISProjection23(t *testing.T) {
 	}
 	if _, ok := modeFromLoop("junk"); ok {
 		t.Fatal("invalid status")
+	}
+}
+
+func TestMPRISOfflineRootCapabilities(t *testing.T) {
+	a := fixture(0)
+	root := t.TempDir()
+	key := filepath.Join(root, "offline.wav")
+	a.Root = root
+	a.Last = key
+	a.songs[key] = track{Title: "Offline", Length: 60 * time.Second}
+	a.paths = []string{key}
+	a.Queue = []string{key}
+	a.libraryRootStatuses = []libraryRootStatus{{Root: root, Available: false}}
+	caps := a.mediaCaps()
+	if caps.play || caps.seek || caps.next || caps.previous || caps.pause {
+		t.Fatal(caps)
 	}
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -56,6 +57,62 @@ func folderCollectionKey(root, key string) (collectionKey, string, bool) {
 	return k, relativeParent, true
 }
 
+// Choose the deepest configured logical root (overlap is rejected in the
+// current settings UI, but legacy state may contain nested roots).
+func extraFolderRoot(roots []string, key string) string {
+	owner := ""
+	for _, root := range roots {
+		if root == "" || uncPath(root) || !filepath.IsAbs(root) {
+			continue
+		}
+		if rel, e := filepath.Rel(root, key); e == nil && filepath.IsLocal(rel) && rel != "." && len(root) > len(owner) {
+			owner = root
+		}
+	}
+	return owner
+}
+
+func multiFolderCollectionKey(roots []string, key string) (collectionKey, string, string, bool) {
+	owner := extraFolderRoot(roots, key)
+	k, rel, ok := folderCollectionKey(owner, key)
+	if !ok {
+		return k, "", "", false
+	}
+	if len(roots) > 1 && owner != "" {
+		// Include selected logical root in the opaque digest so identical
+		// relative paths from distinct roots do not coalesce or leak paths.
+		k.Artist = collectionDigest(filepath.Clean(owner) + "\x00" + rel)
+		if k.Album == "root" {
+			k.Album = "multi-root"
+		} else {
+			k.Album = "subfolder"
+		}
+	}
+	label := extraRootLabel(roots, owner)
+	return k, rel, label, true
+}
+
+func extraRootLabel(roots []string, owner string) string {
+	if len(roots) <= 1 || owner == "" {
+		return ""
+	}
+	label := filepath.Base(owner)
+	// Equal basename roots get deterministic visible ordinal suffixes.
+	count, ordinal := 0, 0
+	for _, root := range roots {
+		if filepath.Base(root) == label {
+			count++
+			if root == owner {
+				ordinal = count
+			}
+		}
+	}
+	if count > 1 {
+		label += fmt.Sprintf(" (%d)", ordinal)
+	}
+	return label
+}
+
 func genreCollectionKey(genre string) collectionKey {
 	normalized := librarySearchFold(strings.TrimSpace(genre))
 	k := collectionKey{Kind: genreCollectionKind, Artist: normalized}
@@ -73,7 +130,7 @@ func validExtraCollectionKey(k collectionKey) bool {
 		switch k.Album {
 		case "root", "outside":
 			return k.Artist == ""
-		case "subfolder":
+		case "subfolder", "multi-root":
 			return validCollectionDigest(k.Artist)
 		}
 	case genreCollectionKind:
@@ -124,6 +181,14 @@ func compareExtraCollectionTracks(kind string, a, b extraCollectionTrack) int {
 // Artists/Albums. This work is linear in indexed tracks before sorting,
 // allocates one scratch record per unique track, and performs no I/O.
 func buildExtraCollections(root string, paths []string, songs map[string]track) map[string][]*musicCollection {
+	var roots []string
+	if root != "" {
+		roots = []string{root}
+	}
+	return buildExtraCollectionsRoots(roots, paths, songs)
+}
+
+func buildExtraCollectionsRoots(roots []string, paths []string, songs map[string]track) map[string][]*musicCollection {
 	result := map[string][]*musicCollection{}
 	groups := map[collectionKey]*extraCollectionGroup{}
 	kinds := map[string][]*extraCollectionGroup{}
@@ -171,17 +236,24 @@ func buildExtraCollections(root string, paths []string, songs map[string]track) 
 			parent := filepath.Dir(key)
 			m, exists := folderMemo[parent]
 			if !exists {
-				if folder, rel, valid := folderCollectionKey(root, key); valid {
+				if folder, rel, rootLabel, valid := multiFolderCollectionKey(roots, key); valid {
 					m.key = folder
 					switch folder.Album {
 					case "root":
 						m.name = "Music folder"
+					case "multi-root":
+						m.name = rootLabel
+						m.subtitle = "Music folder"
+						m.order = librarySearchFold(rootLabel)
 					case "outside":
 						m.name = "Outside music folder"
 					default:
 						m.name = filepath.Base(filepath.FromSlash(rel))
 						m.subtitle = rel
-						m.order = librarySearchFold(rel)
+						if rootLabel != "" {
+							m.subtitle = rootLabel + "/" + rel
+						}
+						m.order = librarySearchFold(m.subtitle)
 					}
 					if len(folderMemo) < memoLimit {
 						folderMemo[parent] = m
@@ -227,7 +299,7 @@ func buildExtraCollections(root string, paths []string, songs map[string]track) 
 			if kind == folderCollectionKind {
 				rank := func(k collectionKey) int {
 					switch k.Album {
-					case "root":
+					case "root", "multi-root":
 						return 0
 					case "outside":
 						return 2

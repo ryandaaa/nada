@@ -44,12 +44,18 @@ func (a *app) startHealthScan() {
 		return
 	}
 	tracks := make(map[string]track)
-	root := a.Root
+	roots := a.activeLibraryRoots()
+	blocked := map[string]bool{}
+	for _, s := range a.libraryRootStatuses {
+		if !s.Available {
+			blocked[s.Root] = true
+		}
+	}
 	for _, k := range a.paths {
-		if !filepath.IsAbs(k) || !musicFile(k) {
+		if !filepath.IsAbs(k) || uncPath(k) || !musicFile(k) {
 			continue
 		}
-		if !withinRoot(root, k) {
+		if extraFolderRoot(roots, k) == "" {
 			if _, ok := a.explicitTracks[k]; !ok {
 				continue
 			}
@@ -69,7 +75,7 @@ func (a *app) startHealthScan() {
 	a.healthRows = nil
 	a.healthMessage = ""
 	go func() {
-		r, err := scanLibraryHealth(ctx, root, tracks, healthScanLimits{})
+		r, err := scanLibraryHealthRootSnapshot(ctx, roots, blocked, tracks, healthScanLimits{})
 		job.result <- healthScanResult{r, err}
 	}()
 }
@@ -198,6 +204,9 @@ func (s screen) libraryHealthView() {
 		}
 		s.text(fmt.Sprintf("%d indexed files checked, %s read", r.Scanned, healthSize(r.HashedBytes))).TextColor(s.mut).FontSize(12)
 		var issues []string
+		if r.UnavailableRoots > 0 {
+			issues = append(issues, fmt.Sprintf("%d music folders unavailable", r.UnavailableRoots))
+		}
 		if r.Missing > 0 {
 			issues = append(issues, fmt.Sprintf("%d missing", r.Missing))
 		}
@@ -214,7 +223,7 @@ func (s screen) libraryHealthView() {
 			s.text(strings.Join(issues, ", ")).TextColor(s.mut).FontSize(12)
 		}
 		if r.Partial {
-			s.text("Scan limit reached. Results are partial.").TextColor(s.mut).FontSize(12)
+			s.text("Results are partial (scan limits or unavailable folders).").TextColor(s.mut).FontSize(12)
 		}
 		ui.Row(c).Gap(8).Children(func() {
 			for _, tab := range []string{"Exact", "Possible"} {
@@ -232,6 +241,7 @@ func (s screen) libraryHealthView() {
 			s.text("No matches found in this scan.").TextColor(s.mut)
 			return
 		}
+		roots := s.activeLibraryRoots()
 		ui.List(c, &s.healthList, len(s.healthRows), func(i int) {
 			row := s.healthRows[i]
 			if row.header != "" {
@@ -252,9 +262,12 @@ func (s screen) libraryHealthView() {
 					}
 					s.text(title).Font("Onest Bold")
 					path := k
-					if withinRoot(s.Root, k) {
-						if rel, err := filepath.Rel(s.Root, k); err == nil {
-							path = rel
+					if root := extraFolderRoot(roots, k); root != "" {
+						if rel, err := filepath.Rel(root, k); err == nil {
+							path = filepath.ToSlash(rel)
+							if label := extraRootLabel(roots, root); label != "" {
+								path = label + "/" + path
+							}
 						}
 					}
 					s.text(path).TextColor(s.mut).FontSize(12).Tooltip(k)

@@ -100,7 +100,11 @@ type mediaCapabilities struct{ play, pause, seek, next, previous bool }
 
 func (a *app) mediaCaps() mediaCapabilities {
 	t, known := a.songs[a.Last]
-	caps := mediaCapabilities{play: known || len(a.paths) > 0, pause: a.player != nil, seek: known && t.Length > 0}
+	available := known && !a.libraryRootUnavailable(a.Last)
+	caps := mediaCapabilities{play: a.player != nil || available, pause: a.player != nil, seek: available && t.Length > 0}
+	if a.player == nil && !known && !a.libraryRootUnavailable(a.Last) {
+		caps.play = slices.ContainsFunc(a.Queue, a.queueTrackAvailable) || slices.ContainsFunc(a.paths, a.queueTrackAvailable)
+	}
 	if a.player != nil {
 		caps.seek = a.trackDuration() > 0
 	}
@@ -116,7 +120,7 @@ func (a *app) mediaCaps() mediaCapabilities {
 		if !caps.next && a.repeatMode() == repeatAll {
 			caps.next = slices.ContainsFunc(order, a.queueTrackAvailable)
 		}
-		if len(order) == 0 && len(a.paths) > 0 {
+		if len(order) == 0 && slices.ContainsFunc(a.paths, a.queueTrackAvailable) {
 			caps.next = true
 		}
 	}
@@ -124,7 +128,7 @@ func (a *app) mediaCaps() mediaCapabilities {
 	if a.player != nil {
 		pos = a.trackPosition()
 	}
-	caps.previous = known && pos > 3*time.Second
+	caps.previous = (available || a.player != nil) && pos > 3*time.Second
 	if !caps.previous && i > 0 {
 		caps.previous = slices.ContainsFunc(order[:i], a.queueTrackAvailable)
 	}

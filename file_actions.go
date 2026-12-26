@@ -9,7 +9,7 @@ import (
 )
 
 func (a *app) trackFile(k string) (string, bool) {
-	if _, ok := a.songs[k]; !ok {
+	if _, ok := a.songs[k]; !ok || a.libraryRootUnavailable(k) {
 		return "", false
 	}
 	path := k
