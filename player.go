@@ -121,6 +121,13 @@ func (s screen) footer() {
 			})
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 				s.text(clock(pos)).FontSize(12).TextColor(s.mut)
+				if a, b, pending, active := s.abLoopState.points(s.player); pending || active {
+					label := "A " + abClock(a)
+					if active {
+						label += " to B " + abClock(b)
+					}
+					s.text("A–B").FontSize(12).TextColor(s.ink).Tooltip(label + " (click to clear)").Cursor(ui.CursorPointer).Focusable().Label("Clear A–B loop").OnClick(s.clearABLoop)
+				}
 				v := pos.Seconds()
 				seek := s.slider("Seek", &v, max(1, d.Seconds())).Grow(1)
 				if seek.Changed() && d > 0 {

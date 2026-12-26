@@ -179,6 +179,10 @@ func (s screen) content() {
 			s.libraryHealthView()
 			return
 		}
+		if s.page == "Telegram" {
+			ui.Column(c).Grow(1).Basis(0).Padding(22, 32, 12).Gap(16).Children(s.telegram)
+			return
+		}
 		if s.page == "Settings" {
 			s.preferences()
 			return
@@ -215,10 +219,6 @@ func (s screen) content() {
 				s.text("Reading music folder…")
 			} else if s.msg != "" {
 				s.text(s.msg).TextColor(s.mut)
-			}
-			if s.page == "Telegram" {
-				s.telegram()
-				return
 			}
 			if s.page == "History" {
 				s.historyPage()

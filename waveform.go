@@ -344,6 +344,9 @@ func (s screen) waveform(k string) {
 	if !s.waveformExpanded {
 		return
 	}
+	if k == s.Last {
+		s.abLoopControls()
+	}
 	if target.path == "" {
 		ui.Text(c, "Waveform becomes available after download.").Font("Onest").FontSize(12).TextColor(s.mut)
 		return
@@ -398,6 +401,9 @@ func (s screen) waveform(k string) {
 	}
 	el.Draw(func(p *ui.Painter, rect ui.Rect) {
 		drawWaveform(p, rect, r.data.peaks, ratio, accent, s.mut, s.soft, canSeek)
+		if canSeek {
+			s.drawABRange(p, rect, d)
+		}
 	})
 	x, _, over := el.PointerPosition()
 	shown := clock(pos)

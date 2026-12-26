@@ -96,9 +96,10 @@ type telegramRecord struct {
 }
 
 type telegramCatalog struct {
-	Account int64
-	Sources []telegramSource
-	Records map[string]telegramRecord
+	AutoRefreshMinutes int `json:"autoRefreshMinutes,omitempty"`
+	Account            int64
+	Sources            []telegramSource
+	Records            map[string]telegramRecord
 }
 
 type telegramSyncJob struct {
@@ -114,6 +115,7 @@ type telegramSyncJob struct {
 }
 
 type telegramSyncState struct {
+	telegramAutoState
 	accountID        int64
 	catalog          telegramCatalog
 	syncJob          *telegramSyncJob
@@ -200,7 +202,7 @@ func tgCatalogPath(dir, encoded string, account int64) (cipher.AEAD, string, err
 }
 
 func validateTGCatalog(c telegramCatalog, account int64) error {
-	if c.Account != account || len(c.Sources) > tgMaxSources || len(c.Records) > tgMaxRecords {
+	if c.Account != account || len(c.Sources) > tgMaxSources || len(c.Records) > tgMaxRecords || !validTGAutoMinutes(c.AutoRefreshMinutes) {
 		return errors.New("invalid Telegram catalog")
 	}
 	seen := map[int64]bool{}
@@ -432,6 +434,7 @@ func (a *app) telegramBindAccount(id int64) {
 	if err != nil {
 		t.note = "Saved encrypted catalog could not be opened. Existing file retained; changes are session-only."
 	}
+	a.scheduleTelegramAuto(time.Now())
 }
 
 func (a *app) telegramCanRequest() bool {
@@ -513,7 +516,7 @@ func (a *app) telegramRefreshAll() {
 		return
 	}
 	t := &a.tg
-	if t.syncJob != nil || t.addExtra != "" {
+	if t.syncJob != nil || t.addExtra != "" || len(t.syncQueue) > 0 {
 		t.note = "A source request is already running."
 		return
 	}
@@ -525,7 +528,7 @@ func (a *app) telegramRefreshAll() {
 
 func (a *app) telegramNextSource() {
 	t := &a.tg
-	if len(t.syncQueue) == 0 {
+	if len(t.syncQueue) == 0 || t.autoRunning && t.want != "" {
 		return
 	}
 	id := t.syncQueue[0]
@@ -647,6 +650,7 @@ func (a *app) telegramFinishPage(next int64, stop, stalled bool) {
 	if src == nil {
 		t.syncJob = nil
 		t.syncQueue = nil
+		a.telegramAutoFinished(time.Now())
 		return
 	}
 	if !stalled {
@@ -688,6 +692,8 @@ func (a *app) telegramFinishPage(next int64, stop, stalled bool) {
 	a.telegramPersist()
 	if len(t.syncQueue) > 0 {
 		a.telegramNextSource()
+	} else {
+		a.telegramAutoFinished(time.Now())
 	}
 }
 
@@ -700,12 +706,16 @@ func (a *app) telegramHandlePage(ev tdEvent) {
 	if ev.Type != "foundChatMessages" && ev.Type != "messages" || len(ev.Messages) > tgPageSize {
 		t.note = "Unexpected Telegram audio-index response."
 		t.syncJob, t.syncQueue = nil, nil
+		a.telegramAutoFinished(time.Now())
+		a.mergeTG()
+		a.telegramPersist()
 		return
 	}
 	for _, m := range ev.Messages {
 		if m.ChatID != job.source {
 			t.note = "Telegram returned audio for an unexpected source; refresh stopped."
 			t.syncJob, t.syncQueue = nil, nil
+			a.telegramAutoFinished(time.Now())
 			a.mergeTG()
 			a.telegramPersist()
 			return
@@ -919,6 +929,7 @@ func (a *app) handleTelegramSync(ev tdEvent) bool {
 		if ev.Type == "error" {
 			t.note = fmt.Sprintf("Telegram metadata refresh stopped (%d). Indexed tracks retained; retry manually.", ev.Code)
 			t.syncJob, t.syncQueue = nil, nil
+			a.telegramAutoFinished(time.Now())
 			a.mergeTG()
 			a.telegramPersist()
 		} else if t.state == "Ready" && t.accountID != 0 {
@@ -939,15 +950,20 @@ func (s screen) telegramSources() {
 		}
 		return
 	}
-	busy := t.syncJob != nil || t.addExtra != ""
+	busy := t.syncJob != nil || t.addExtra != "" || len(t.syncQueue) > 0
 	if len(t.catalog.Sources) == 0 {
 		s.text("No saved audio sources.").TextColor(s.mut)
+		if busy {
+			s.action("Cancel refresh", s.cancelTelegramRefresh)
+		}
 		return
 	}
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 		s.text("Saved sources").Font("Onest Bold").Grow(1)
 		if !busy {
 			s.action("Refresh all", s.telegramRefreshAll)
+		} else {
+			s.action("Cancel refresh", s.cancelTelegramRefresh)
 		}
 	})
 	counts, cached := map[int64]int{}, map[int64]int{}
@@ -1010,7 +1026,10 @@ func (a *app) cancelTelegramTransfer() {
 // page when an already-sent request finishes. The stale tagged response
 // will be consumed without changing the catalog or sending more requests.
 func (a *app) cancelTelegramSync() {
+	a.stopTelegramAutoWatch()
 	t := &a.tg
+	t.autoRunning = false
+	t.autoNext = time.Time{}
 	t.syncJob, t.syncQueue = nil, nil
 	t.accountExtra, t.addExtra, t.addLabel, t.addID = "", "", "", 0
 }

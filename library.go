@@ -62,6 +62,7 @@ type settings struct {
 	Position                    time.Duration
 }
 type app struct {
+	abLoopState
 	appStateWriter
 	queueViewCache
 	searchEpoch uint64
@@ -427,6 +428,7 @@ func uniqueFront(k string, keys []string) []string {
 	return append([]string{k}, slices.DeleteFunc(keys, func(v string) bool { return v == k })...)
 }
 func (a *app) close() {
+	a.abLoopState = abLoopState{}
 	a.syncGapless()
 	a.stopGaplessWatch()
 	a.gapless = nil
@@ -526,6 +528,13 @@ func (a *app) bindPlayerEnd(p *audio.Player) {
 
 func (a *app) handlePlayerEnd(p *audio.Player) {
 	if a.player != p || p.Playing() {
+		return
+	}
+	if a.abLoopState.activeFor(p) {
+		a.abLoopState = abLoopState{}
+		a.msg = "A–B loop stopped before completing the range."
+		a.saveTransport()
+		a.refresh()
 		return
 	}
 	if r := a.gaplessActive(); r != nil {

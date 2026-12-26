@@ -72,3 +72,11 @@
 - Telegram explicit Download for offline from track details/menu, keeping local playback intact. User may promote the same in-flight transfer to Play; a different uncached Play takes priority. One selected transfer at a time, cancel and tagged-completion guard. Real TDLib updateFile bytes/expected size/speed displayed, no fake progress; only a complete matching response and validated cache path make audio playable. Same-account cache reuse, no permanent pinning or streaming claim. No account login or actual remote download in validation; synthetic TDLib events and silent WAV fixtures only.
 - 167 top-level tests passed, 11 focused race tests passed, Go vet/module integrity/native build passed. Native headless light/dark transfer progress screenshots. No package.
 - Next: A–B repeat practice controls, optional account-scoped saved-source refresh, and further library/desktop usability testing.
+
+
+## Milestone 29 · 0.3.17
+- Native A–B practice loop using MyGo SetLoopRange: start/end markers at track-relative positions, minimum 250ms, actual decoder loop and seek, pause preserved, 0.75x real null-clock wrap verified. Controls live in expanded waveform plus command palette, visible A–B footer indicator only while set. Range clears on outside seek, track replacement, shuffle/repeat change or sleep activation; detaches gapless safely and suppresses crossfade. Not persisted. No physical audio output test.
+- Per-account encrypted Telegram preference for automatic metadata refresh (15/30/60 minutes, off by default). Only explicit saved sources, only connected while Nada is open; bounded existing page protocol, no automatic audio download/discovery. Defers while transfer busy and pauses between sources; cancellation/stale responses guarded, same-account setting restored, other accounts remain off. No actual account/network test; deterministic synthetic TDLib fixtures.
+- Telegram management no longer shows a useless general search field.
+- Full exact source suite: 175 top-level tests passed, 8 targeted race tests passed, Go vet, module integrity and native build passed. Native headless A–B and Telegram preference screenshots, using silent fixture. No package.
+- Next: saved-query smart playlists with portable backup rules, additional genuinely supported PCM/ALAC formats, then platform build verification.

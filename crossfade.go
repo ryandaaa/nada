@@ -64,7 +64,7 @@ const (
 // changes and pending Telegram downloads. A stream with an unknown or
 // short duration uses the regular end callback instead.
 func (a *app) crossfadeAllowed() bool {
-	return a.gaplessActive() == nil && a.crossfadeSettings.duration() > 0 &&
+	return a.gaplessActive() == nil && !a.abLoopState.hasMarkers(a.player) && a.crossfadeSettings.duration() > 0 &&
 		a.playbackSettings.rate() == 1 &&
 		!a.Shuffle && a.repeatMode() == repeatOff &&
 		!a.sleepAtEnd && a.sleepUntil.IsZero() &&

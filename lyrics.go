@@ -293,6 +293,9 @@ func (a *app) seekTo(pos time.Duration) {
 		pos = max(0, pos)
 	}
 	if a.player != nil {
+		if a.abLoopState.activeFor(a.player) && !a.abLoopState.contains(a.player, pos) {
+			a.clearABLoop()
+		}
 		if r := a.gaplessActive(); r != nil {
 			// Avoid crossing into the next segment on a paused seek to
 			// the end of this track; the natural boundary remains intact.

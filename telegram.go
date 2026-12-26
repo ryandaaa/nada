@@ -153,7 +153,7 @@ func (a *app) handleTD(ev tdEvent) {
 		switch t.state {
 		case "WaitTdlibParameters":
 			dir := filepath.Join(a.dir, "telegram")
-			cl.request("setTdlibParameters", "params", object{"api_id": t.api, "api_hash": t.hash, "database_directory": dir, "files_directory": filepath.Join(dir, "cache"), "database_encryption_key": t.key, "use_file_database": true, "use_message_database": true, "use_chat_info_database": true, "use_secret_chats": false, "system_language_code": "en", "device_model": "Nada Desktop", "application_version": "0.3.16"})
+			cl.request("setTdlibParameters", "params", object{"api_id": t.api, "api_hash": t.hash, "database_directory": dir, "files_directory": filepath.Join(dir, "cache"), "database_encryption_key": t.key, "use_file_database": true, "use_message_database": true, "use_chat_info_database": true, "use_secret_chats": false, "system_language_code": "en", "device_model": "Nada Desktop", "application_version": "0.3.17"})
 		case "Ready":
 			a.telegramReady()
 		case "Closed":
@@ -192,6 +192,7 @@ func (a *app) mergeTG() {
 	a.invalidateCollections()
 }
 func (a *app) disconnect() {
+	a.stopTelegramAutoWatch()
 	a.cancelCrossfade()
 	a.invalidateCollections()
 	a.metadataDraft = metadataDraft{}
@@ -225,7 +226,7 @@ func (s screen) telegram() {
 	t := &s.tg
 	c := s.c
 	s.head("Telegram")
-	ui.Text(c, "Read-only access to audio from sources you explicitly select. TDLib maintains its encrypted local message database.").Font("Onest").FontSize(13).TextColor(s.mut)
+	ui.Text(c, "Read-only audio from sources you select; metadata is stored in an encrypted local catalog.").Font("Onest").FontSize(13).TextColor(s.mut)
 	if t.note != "" {
 		s.text(t.note)
 	}
@@ -265,7 +266,7 @@ func (s screen) telegram() {
 				s.action("Add source", func() { s.telegramAddSource(t.chat) })
 			})
 		}
-		s.text("Metadata refresh is manual. Indexed tracks are saved in an encrypted local catalog. Selected audio is downloaded before playback.").FontSize(12).TextColor(s.mut)
+		s.telegramAutoOptions()
 		s.telegramSources()
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
 			ui.Spacer(c)

@@ -88,6 +88,7 @@ type sleepState struct {
 
 func (a *app) armSleep(now time.Time, duration time.Duration, atEnd bool) {
 	if atEnd || duration > 0 {
+		a.clearABLoop()
 		a.detachGapless()
 	}
 	a.cancelCrossfade()

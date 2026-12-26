@@ -156,6 +156,9 @@ func (a *app) commandResults() []nadaCommand {
 		{"Toggle theme", "", "Theme", func() { a.Dark = !a.Dark; a.ThemeMode = ""; a.save() }},
 		{"Mute / unmute", "Ctrl M", "Volume", a.toggleMute},
 		{"Immersive mode", "F11", "Expand", func() { a.full(!a.immersive) }},
+		{"Set A–B loop start", "", "Repeat", a.setABStart},
+		{"Set A–B loop end", "", "Repeat", a.setABEnd},
+		{"Clear A–B loop", "", "Repeat", a.clearABLoop},
 	}
 	var out []nadaCommand
 	for _, cmd := range cmds {

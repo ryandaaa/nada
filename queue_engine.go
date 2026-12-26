@@ -27,6 +27,7 @@ func (a *app) repeatMode() string {
 }
 
 func (a *app) setRepeatMode(mode string) {
+	a.clearABLoop()
 	if mode != a.repeatMode() {
 		a.detachGapless()
 	}
@@ -136,6 +137,9 @@ func (a *app) syncShuffleOrder() {
 }
 
 func (a *app) setShuffle(on bool) {
+	if a.Shuffle != on {
+		a.clearABLoop()
+	}
 	a.invalidateQueueView()
 	if a.Shuffle != on {
 		a.detachGapless()
