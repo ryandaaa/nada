@@ -1,0 +1,56 @@
+# nada
+
+Native desktop player built with Go and MyGo. Onest is embedded. The sidebar wordmark and launcher initial are custom SVG outlines.
+
+![Nada home](docs/screens/06-Dark.png)
+
+## Debian 13 · amd64
+
+For a downloaded package, run `sudo apt install ./nada_0.2.0_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. Use Refresh after adding files.
+
+If building from a checkout, install Go 1.27.3 or later and run
+
+```sh
+go mod verify
+go test ./...
+go build -o nada .
+./nada "$HOME/Music"
+```
+
+Run `sh packaging/debian.sh` on Debian to build the package in dist. The Linux desktop backend uses GTK 3. Playback uses PulseAudio or ALSA. No web engine is used for the UI.
+
+## Listening
+
+- Search reads track title, artist and album. Local formats are MP3, FLAC, Ogg Vorbis and WAV. File names provide a fallback for missing tags.
+- Click a title to play its visible collection. The queue cycles. Repeat loops just the current song. Shuffle chooses a different next index when there is more than one item.
+- Click + beside Playlists to create a list. Use + on a library row to add to a list or enqueue. Minus removes a reference from the list or queue and leaves the file in place.
+- Use Cover on a playlist to select a PNG or JPEG. The slider changes the crop. Keep the image at its original path.
+- Click the artwork or expand control for immersive playback. Matching local files such as Track.flac and Track.lrc enable timed text. Click a line to seek.
+- Favorites, playlists, queue, theme, volume and playback position are local. On Linux this state is stored in the Nada directory under XDG_CONFIG_HOME or ~/.config. Keep one instance open at a time.
+- Linux exposes basic transport and track metadata on org.mpris.MediaPlayer2.Nada when a session bus is available.
+
+## Optional Telegram source
+
+This is experimental. Local playback requires no Telegram account. The connector loads TDLib dynamically on Linux and macOS. TDLib is not bundled. For personal audio you are allowed to access, use your own API ID and hash from https://my.telegram.org and an installed TDLib JSON library. Configure the following in your local process environment.
+
+| Name | Value |
+|---|---|
+| NADA_TDJSON | Absolute path to a trusted libtdjson.so or libtdjson.dylib, if outside the system library path |
+| NADA_API_ID | Your numeric Telegram app ID |
+| NADA_API_HASH | Your Telegram app hash |
+| NADA_DB_KEY | A stable base64 string encoding 32 random bytes, generated once with openssl rand -base64 32 |
+
+Keep the key and API credentials in your local password manager. Never put them in source control. TDLib uses the key for its database. Downloaded media and Nada state are ordinary files. Signing out is not a secure wipe. Session data and cache live under the Nada config directory in telegram/.
+
+Open Library → Manage Telegram → Connect Telegram, authenticate, then select Saved Messages or enter an accessible chat ID or @channel. Nada requests up to 100 recent audio messages per selected source. It does not upload tracks, send messages, delete messages or send read acknowledgements. Telegram may still update account presence. Choose Library → Telegram to see results. Playback waits for a full download into the TDLib cache. Reconnect and index the same sources after restarting. There is no live sync, pagination, general document indexing, automatic deduplication across providers or cache quota UI in this version. Live login and downloads have not been verified. Use Sign out before switching accounts.
+
+## Verification
+
+`go test -race ./...` runs the Go checks. Optional environment variables enable additional tests.
+
+- NADA_RENDER points to an existing directory for native headless renders. The screenshot fixture uses fictitious metadata and a one-second silent WAV. FIXTURES may point to the three sample photos named with prefixes 15196, 15005 and 14419. No music is included.
+- NADA_TEST_AUDIO points to a directory containing exactly four one-second silent test files, one of each format. Use a virtual audio output for tests.
+- NADA_TDJSON enables the TDLib startup test without credentials.
+- NADA_TEST_DBUS=1 enables the MPRIS test inside an isolated session bus. For example, run `dbus-run-session -- env NADA_TEST_DBUS=1 go test -run TestMPRIS .`.
+
+[Milestone gallery](docs/screens) contains historical renders. 06-Light and 06-Dark show the current wordmark. Cover photos in the demo are from Unsplash [night](https://images.unsplash.com/photo-1519608487953-e999c86e7455), [road](https://images.unsplash.com/photo-1500530855697-b586d89ba3ee) and [forest](https://images.unsplash.com/photo-1441974231531-c6227db76b6e). Font and dependency notices are in fonts/OFL.txt and licenses/.

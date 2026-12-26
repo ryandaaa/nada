@@ -35,9 +35,17 @@ type settings struct {
 	Position                    time.Duration
 }
 type app struct {
-	immersive bool
-	artwork   ui.ImageSource
-	lastSave  time.Time
+	lyrics      []line
+	tint        ui.Color
+	trackKey    string
+	visibleKeys []string
+	cached      bool
+	tg          tgState
+	source      string
+	publish     func()
+	immersive   bool
+	artwork     ui.ImageSource
+	lastSave    time.Time
 	settings
 	dir, page, query, msg, draft, pick string
 	win                                *mygo.Window
@@ -69,6 +77,7 @@ func newApp(dir string) *app {
 	return a
 }
 func (a *app) save() {
+	a.cached = false
 	if a.dir == "" {
 		return
 	}
@@ -161,6 +170,19 @@ func (a *app) reload() {
 			} else {
 				a.paths = paths
 				a.songs = songs
+				a.mergeTG()
+				if _, ok := a.songs[a.Last]; !ok && !strings.HasPrefix(a.Last, "tg:") {
+					a.close()
+					a.Last = ""
+					a.tint = ui.Transparent
+					a.lyrics = nil
+					a.Position = 0
+					a.artwork = nil
+				}
+				if a.Last != "" && a.player == nil {
+					a.loadArt(a.Last)
+				}
+				a.Queue = slices.DeleteFunc(a.Queue, func(k string) bool { _, ok := a.songs[k]; return !ok && !strings.HasPrefix(k, "tg:") })
 				a.save()
 			}
 			a.refresh()
@@ -185,6 +207,16 @@ func (a *app) current() *playlist {
 	return nil
 }
 func (a *app) visible() []string {
+	key := a.page + "\x00" + a.source + "\x00" + a.query
+	if a.cached && key == a.trackKey {
+		return a.visibleKeys
+	}
+	a.visibleKeys = a.filter()
+	a.trackKey = key
+	a.cached = true
+	return a.visibleKeys
+}
+func (a *app) filter() []string {
 	src := a.paths
 	if p := a.current(); p != nil {
 		src = p.Songs
@@ -199,6 +231,9 @@ func (a *app) visible() []string {
 	var out []string
 	for _, k := range src {
 		t, ok := a.songs[k]
+		if a.source == "Telegram" && !strings.HasPrefix(k, "tg:") || a.source == "Local" && strings.HasPrefix(k, "tg:") {
+			continue
+		}
 		if !ok || a.page == "Liked Songs" && !a.Likes[k] {
 			continue
 		}
@@ -212,7 +247,10 @@ func (a *app) visible() []string {
 	return out
 }
 func (a *app) nav(page string) {
+	a.tg.input = ""
+	a.cached = false
 	a.page = page
+	a.source = ""
 	a.query = ""
 	a.pick = ""
 	a.msg = ""
@@ -241,7 +279,18 @@ func (a *app) start(k string) {
 	if _, ok := a.songs[k]; !ok {
 		return
 	}
-	f, e := os.Open(k)
+	path := k
+	a.tg.want = ""
+	if id := a.tg.files[k]; id != 0 {
+		path = a.tg.cache[k]
+		if _, err := os.Stat(path); err != nil {
+			a.tg.want = k
+			a.msg = "Downloading from Telegram…"
+			a.tg.client.request("downloadFile", k, object{"file_id": id, "priority": 16, "synchronous": true})
+			return
+		}
+	}
+	f, e := os.Open(path)
 	if e != nil {
 		a.msg = e.Error()
 		return
@@ -256,14 +305,14 @@ func (a *app) start(k string) {
 	a.player = p
 	a.file = f
 	a.Last = k
-	a.artwork = albumArt(k)
+	a.loadArt(path)
 	a.msg = ""
 	a.Recent = uniqueFront(k, a.Recent)
 	a.Recent = a.Recent[:min(len(a.Recent), 80)]
 	p.SetVolume(a.Volume).SetLoop(a.Repeat)
 	p.OnEnd(func() {
 		mygo.RunOnMain(func() {
-			if a.player == p {
+			if a.player == p && a.tg.want == "" {
 				a.step(1)
 				a.refresh()
 			}
@@ -274,6 +323,9 @@ func (a *app) start(k string) {
 }
 func (a *app) play(k string) { a.Queue = slices.Clone(a.visible()); a.start(k) }
 func (a *app) step(delta int) {
+	if len(a.Queue) > 0 && !slices.ContainsFunc(a.Queue, func(k string) bool { _, ok := a.songs[k]; return ok }) {
+		a.Queue = nil
+	}
 	if len(a.Queue) == 0 {
 		a.Queue = slices.Clone(a.visible())
 	}
@@ -294,6 +346,11 @@ func (a *app) step(delta int) {
 	}
 }
 func (a *app) toggle() {
+	if a.tg.want != "" {
+		a.tg.want = ""
+		a.msg = ""
+		return
+	}
 	if a.player == nil {
 		if _, ok := a.songs[a.Last]; ok {
 			pos := a.Position

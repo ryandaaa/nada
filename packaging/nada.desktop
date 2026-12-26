@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Nada
+Comment=Listen to your music library
+Exec=/usr/bin/nada
+Icon=nada
+Terminal=false
+Categories=AudioVideo;Audio;Player;

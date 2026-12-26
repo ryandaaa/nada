@@ -64,7 +64,8 @@ func main() {
 	defer a.close()
 	mygo.App.WhenReady(func() {
 		fonts()
-		a.win = mygo.NewWindow(mygo.WindowOptions{Title: "Nada", Width: 1220, Height: 810, Content: ui.View(a.view)})
+		a.win = mygo.NewWindow(mygo.WindowOptions{Title: "Nada", MinWidth: 780, MinHeight: 610, Width: 1220, Height: 810, Content: ui.View(a.view)})
+		a.connectMedia()
 		a.reload()
 	})
 	if err := mygo.App.Run(); err != nil {
@@ -72,3 +73,11 @@ func main() {
 	}
 	a.save()
 }
+
+//go:embed wordmark.svg
+var lettering []byte
+
+//go:embed monogram.svg
+var initial []byte
+var wordmark = ui.MustParseSVG(lettering)
+var monogram = ui.MustParseSVG(initial)

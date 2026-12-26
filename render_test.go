@@ -49,7 +49,10 @@ func TestScreens(t *testing.T) {
 	}
 	a.Queue = a.paths
 	a.Position = 74 * time.Second
-	render("03-Player", "Queue", false)
+	render("06-Light", "Home", false)
+	render("04-Local", "Library", false)
+	render("04-Telegram", "Telegram", true)
+	a.nav("Home")
 	b := silence()
 	p, e := audio.OpenStream(bytes.NewReader(b))
 	if e != nil {
@@ -60,10 +63,12 @@ func TestScreens(t *testing.T) {
 	a.player = p
 	a.artwork = screen{app: a}.cover(a.Lists[0].Cover)
 	p.Seek(450 * time.Millisecond)
-	render("03-Playing", "Home", true)
+	render("06-Dark", "Home", true)
 	if !p.Playing() {
 		t.Fatal("playback failed")
 	}
+	a.immersive = true
+	render("05-Immersive", "Home", true)
 	p.Pause()
 	if p.Playing() {
 		t.Fatal("pause failed")

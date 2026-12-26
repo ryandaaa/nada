@@ -25,10 +25,16 @@ type screen struct {
 }
 
 func (a *app) view(c *ui.Context) {
+	if a.publish != nil {
+		a.publish()
+	}
 	w, _ := c.Size()
 	s := screen{a, c, ui.Hex("#e1eaf5"), ui.Hex("#fafbfe"), ui.Hex("#19202b"), ui.Hex("#ffffff"), ui.Hex("#edf0f6"), ui.Hex("#657185"), w < 930}
 	if a.Dark {
 		s.bg, s.paper, s.ink, s.sel, s.soft, s.mut = ui.Hex("#202735"), ui.Hex("#16181d"), ui.Hex("#f1f4fa"), ui.Hex("#29292c"), ui.Hex("#272d38"), ui.Hex("#a6afbd")
+	}
+	if a.tint.A > 0 {
+		s.bg = s.bg.Mix(a.tint, .14)
 	}
 	ui.Column(c).Fill().Background(s.bg).Padding(14, 0, 0, 14).Children(func() {
 		if a.immersive {
@@ -68,13 +74,13 @@ func (s screen) sidebar() {
 	ui.Column(c).Width(w).Padding(20, 14, 0, 0).Children(func() {
 		ui.Row(c).Height(45).AlignItems(ui.Center).Children(func() {
 			if !slim {
-				ui.Icon(c, symbols["Nada"]).Size(24, 24).TextColor(s.ink)
+				ui.Image(c, wordmark).Size(78, 27).Margin(0, 0, 0, 9).TextColor(s.ink).Label("Nada")
 				ui.Column(c).Grow(1)
 			}
 			if !s.compact {
 				s.button("Sidebar", "", false, func() { s.Slim = !s.Slim; s.save() })
 			} else {
-				ui.Icon(c, symbols["Nada"]).Size(24, 24).TextColor(s.ink)
+				ui.Image(c, monogram).Size(24, 23).Margin(0, 0, 0, 7).TextColor(s.ink).Label("Nada")
 			}
 		})
 		ui.Column(c).Height(22)
@@ -109,6 +115,9 @@ func (s screen) sidebar() {
 				})
 			}
 		})
+		if slim {
+			s.button("Add", "", false, func() { s.nav("New playlist") })
+		}
 		s.button("Queue", "", s.page == "Queue", func() { s.nav("Queue") })
 	})
 }
@@ -120,7 +129,7 @@ func (s screen) content() {
 			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Gap(5).Grow(1).Basis(0).Height(45).Padding(0, 16).Background(s.soft).Radius(24).Children(func() {
 					ui.Icon(c, symbols["Search"]).Size(18, 18).TextColor(s.mut)
-					input := ui.TextInput(c, &s.query).Label("Search music").Placeholder("Search songs, artists, albums").Font("Onest").TextColor(s.ink).Grow(1).Background(s.soft).BorderWidth(0)
+					input := ui.TextInput(c.Key("search:"+s.page), &s.query).Label("Search music").Placeholder("Search songs, artists, albums").Font("Onest").TextColor(s.ink).Grow(1).Background(s.soft).BorderWidth(0)
 					if s.page == "Search" {
 						input.AutoFocus()
 					}
@@ -139,6 +148,19 @@ func (s screen) content() {
 			} else if s.msg != "" {
 				s.text(s.msg).TextColor(s.mut)
 			}
+			if s.page == "Telegram" {
+				s.telegram()
+				return
+			}
+			if s.page == "Library" {
+				ui.Row(c).Gap(8).Children(func() {
+					for _, src := range []string{"All sources", "Local", "Telegram"} {
+						s.action(src, func() { s.source = src; s.list.ScrollTo(0, ui.Start) })
+					}
+					ui.Spacer(c)
+					s.action("Manage Telegram", func() { s.nav("Telegram") })
+				})
+			}
 			if s.extra() {
 				return
 			}
@@ -151,6 +173,9 @@ func (s screen) content() {
 			}
 			if s.query != "" || s.page == "Search" {
 				title = "Search results"
+			}
+			if s.source == "Telegram" || s.source == "Local" {
+				title = s.source
 			}
 			s.head(title)
 			ids := s.visible()

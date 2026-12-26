@@ -45,7 +45,7 @@ func (s screen) banner() {
 }
 func (s screen) action(label string, fn func()) {
 	b := ui.Row(s.c.Key(label)).Height(36).Padding(0, 16).AlignItems(ui.Center).Radius(18).Background(s.soft).Label(label).Focusable().OnClick(fn)
-	if b.Hovered() {
+	if (s.page == "Library" && (s.source == label || s.source == "" && label == "All sources")) || b.Hovered() {
 		b.Background(s.bg)
 	}
 	b.Children(func() { s.text(label).FontSize(13) })

@@ -1,15 +1,22 @@
 package main
 
 import (
+	"bytes"
 	"github.com/dhowden/tag"
 	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
+	"image"
 	"math"
 	"os"
 	"time"
 )
 
-func albumArt(path string) (src ui.ImageSource) {
+func (a *app) loadArt(path string) {
+	a.lyrics = lyrics(path)
+	a.tint = ui.Transparent
+	a.artwork = a.albumArt(path)
+}
+func (a *app) albumArt(path string) (src ui.ImageSource) {
 	defer func() { recover() }()
 	f, e := os.Open(path)
 	if e != nil {
@@ -18,7 +25,11 @@ func albumArt(path string) (src ui.ImageSource) {
 	defer f.Close()
 	if m, e := tag.ReadFrom(f); e == nil {
 		if pic := m.Picture(); pic != nil && len(pic.Data) < 24<<20 {
-			return decode(pic.Data)
+			src = decode(pic.Data)
+			if src != nil {
+				a.tint = tint(pic.Data)
+			}
+			return src
 		}
 	}
 	return nil
@@ -27,6 +38,9 @@ func (s screen) stage() {
 	ui.Column(s.c).Grow(1).Center().Gap(14).Background(s.paper).Radius(23, 0, 0, 23).Children(func() {
 		_, h := s.c.Size()
 		d := min(400, h*.46)
+		if len(s.lyrics) > 0 {
+			d = h * .26
+		}
 		if s.artwork != nil {
 			ui.Image(s.c, s.artwork).Size(d, d).Fit(ui.Cover).Radius(20)
 		} else {
@@ -35,6 +49,9 @@ func (s screen) stage() {
 		t := s.songs[s.Last]
 		s.head(t.Title)
 		s.text(t.Artist)
+		if len(s.lyrics) > 0 {
+			s.lines()
+		}
 		s.button("Close", "", false, func() { s.immersive = false })
 	})
 }
@@ -148,4 +165,26 @@ func (s screen) footer() {
 			}
 		})
 	})
+}
+
+func tint(data []byte) ui.Color {
+	img, _, e := image.Decode(bytes.NewReader(data))
+	if e != nil {
+		return ui.Transparent
+	}
+	var r, g, b, count uint64
+	rect := img.Bounds()
+	for x := rect.Min.X; x < rect.Max.X; x += max(1, rect.Dx()/16) {
+		for y := rect.Min.Y; y < rect.Max.Y; y += max(1, rect.Dy()/16) {
+			rr, gg, bb, _ := img.At(x, y).RGBA()
+			r += uint64(rr)
+			g += uint64(gg)
+			b += uint64(bb)
+			count++
+		}
+	}
+	if count == 0 {
+		return ui.Transparent
+	}
+	return ui.RGB(uint8(r/count>>8), uint8(g/count>>8), uint8(b/count>>8))
 }
