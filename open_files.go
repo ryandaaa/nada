@@ -101,10 +101,7 @@ func (a *app) applyOpenedFiles(result openedFiles, play bool) {
 	a.invalidateCollections()
 	a.save()
 	if play && len(result.keys) > 0 {
-		a.cancelCrossfade()
-		a.resetQueue(result.keys, result.keys[0])
-		a.start(result.keys[0])
-		a.show("Now playing")
+		a.playCollection(result.keys, result.keys[0])
 	}
 	if len(result.keys) == 0 {
 		a.msg = "No supported audio files could be opened."
@@ -136,7 +133,7 @@ func (a *app) restoreExplicitThenReload(initial []string) {
 	saved := slices.Clone(a.LooseFiles)
 	all := uniqueQueueKeys(append(slices.Clone(initial), saved...))
 	if len(all) == 0 {
-		a.reload()
+		a.coldReload()
 		a.drainOpenFiles()
 		return
 	}
@@ -151,12 +148,10 @@ func (a *app) restoreExplicitThenReload(initial []string) {
 			if len(initial) > 0 {
 				present := slices.DeleteFunc(slices.Clone(initial), func(k string) bool { _, ok := a.songs[k]; return !ok })
 				if len(present) > 0 {
-					a.resetQueue(present, present[0])
-					a.start(present[0])
-					a.show("Now playing")
+					a.playCollection(present, present[0])
 				}
 			}
-			a.reload()
+			a.coldReload()
 			a.drainOpenFiles()
 		})
 	}()

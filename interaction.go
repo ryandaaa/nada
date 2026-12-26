@@ -227,7 +227,7 @@ func (s screen) librarySettingsPage() {
 			}
 		})
 	})
-	s.text("New or changed audio is indexed automatically; original files are never rewritten.").FontSize(12).TextColor(s.mut)
+	s.text("New or changed audio is indexed automatically. Cached metadata speeds up startup; Refresh re-reads tags. Original files are unchanged.").FontSize(12).TextColor(s.mut)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() { s.text("Playlist portability").Grow(1); s.action("Import M3U", s.importM3U) })
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() { s.text("Telegram library").Grow(1); s.action("Manage Telegram", func() { s.nav("Telegram") }) })
 	s.backupPreferences()

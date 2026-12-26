@@ -18,6 +18,8 @@ import (
 const libraryWatchInterval = 5 * time.Second
 
 type libraryWatchRequest struct {
+	cacheDir   string
+	cold       bool
 	root       string
 	generation int
 	watch      bool
@@ -260,8 +262,13 @@ func (w *libraryWatcher) run() {
 		w.mu.Unlock()
 		if request.root != root {
 			root, prior, lastError = request.root, nil, ""
+			if request.cold && request.cacheDir != "" {
+				if saved, e := loadLibraryIndexCache(request.cacheDir, root); e == nil {
+					prior = saved
+				}
+			}
 		}
-		next, result := updateLibraryIndex(scanCtx, root, prior, manual, w.read)
+		next, result := updateLibraryIndex(scanCtx, root, prior, manual && !request.cold, w.read)
 		result.root = request.root
 		result.generation = request.generation
 		result.automatic = !manual
@@ -280,6 +287,9 @@ func (w *libraryWatcher) run() {
 		}
 		if result.err == nil {
 			prior = next
+			if request.cacheDir != "" && (manual || result.changed()) {
+				_ = saveLibraryIndexCache(request.cacheDir, root, next)
+			}
 		}
 		// Manual refreshes always report a result; automatic polls only
 		// report a change, a new error, or recovery from an error.

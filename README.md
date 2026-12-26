@@ -6,7 +6,7 @@ Native desktop player built with Go and MyGo. Onest is embedded. The sidebar wor
 
 ## Debian 13 amd64
 
-For a downloaded package, run `sudo apt install ./nada_0.3.11_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. Use Refresh after adding files.
+For a downloaded package, run `sudo apt install ./nada_0.3.12_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. The optional folder watcher indexes changes automatically; Refresh forces a fresh metadata scan. An unchanged library can reuse its private metadata index at startup.
 
 If building from a checkout, install Go 1.27.3 or later and run
 
@@ -57,7 +57,7 @@ Run `sh packaging/debian.sh` on Debian to build the package in dist. The Linux d
 - Click + beside Playlists to create a list. Use + on a row to choose playlists, then Done to apply. Ctrl and Shift select multiple songs. Open the floating overflow menu at the pointer for queue actions. Minus removes a reference from the list or queue and leaves the file in place.
 - Playlist cover and name scroll away, while search and sortable column headers pin to the top. Rename from the pencil next to the title. Use Cover on a playlist to select a PNG or JPEG. Drag the cover to reposition it. Keep the image at its original path.
 - Click the artwork or expand control for immersive playback. Matching local files such as Track.flac and Track.lrc enable timed text. Click a line to seek.
-- Favorites, playlists, queue, theme, volume and playback position are local. On Linux this state is stored in the Nada directory under XDG_CONFIG_HOME or ~/.config. The desktop single-instance lock forwards later launches to the running window where supported.
+- Favorites, playlists, queue, theme, volume and playback position are local. On Linux this state is stored in the Nada directory under XDG_CONFIG_HOME or ~/.config. State saves keep a previous validated generation and recover corrupt settings with a visible warning. The desktop single-instance lock forwards later launches to the running window where supported.
 - Linux exposes transport, track metadata, seek/rate, repeat/shuffle, volume and capability properties on org.mpris.MediaPlayer2.Nada when a session bus is available. A real desktop D-Bus session remains unverified in the sandbox.
 
 ## Optional Telegram source

@@ -795,6 +795,7 @@ func (a *app) telegramRequestDownload(id int) {
 }
 
 func (a *app) telegramPlaybackFail(message string) {
+	a.pendingPlayback = nil
 	t := &a.tg
 	t.want, t.playExtra, t.playKey, t.playFileID = "", "", "", 0
 	a.msg = message
@@ -950,6 +951,7 @@ func (s screen) telegramSources() {
 // ongoing download, never delete a file/message. Invalidates tagged
 // resolve/download responses before TDLib can return their completion.
 func (a *app) cancelTelegramPlayback() {
+	a.pendingPlayback = nil
 	t := &a.tg
 	id := t.playFileID
 	downloading := t.want != "" && t.want == t.playKey && validTGFileID(id)

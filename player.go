@@ -12,11 +12,12 @@ import (
 
 func (a *app) loadArt(path string) {
 	a.loadLyrics(a.Last, path)
-	a.tint = ui.Transparent
-	a.artwork = a.albumArt(path)
-	if art, tint := a.metadataArt(a.Last); art != nil {
-		a.artwork, a.tint = art, tint
+	if a.artworkKey != a.Last {
+		a.tint = ui.Transparent
+		a.artwork = nil
+		a.artworkKey = a.Last
 	}
+	a.queueArtwork("current", a.Last, path)
 }
 func (a *app) albumArt(path string) (src ui.ImageSource) {
 	defer func() { recover() }()
@@ -69,8 +70,8 @@ func (s screen) footer() {
 		if p.Playing() {
 			action = "Pause"
 			c.After(250 * time.Millisecond)
-			if time.Since(s.lastSave) > 10*time.Second {
-				s.save()
+			if !s.stateStore.blocked && time.Since(s.lastSave) > 10*time.Second {
+				s.saveTransport()
 				s.lastSave = time.Now()
 			}
 		}
@@ -146,7 +147,7 @@ func (s screen) footer() {
 				if s.player != nil {
 					s.player.SetVolume(s.playVolume(s.Last))
 				}
-				s.save()
+				s.saveTransport()
 			}
 		})
 	})

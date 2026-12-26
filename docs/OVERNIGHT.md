@@ -31,3 +31,12 @@
 - Telegram explicit saved sources, bounded incremental pagination, account-bound encrypted metadata catalog, valid cache reuse, exact-message resolve/download on Play, cancellation. Synthetic protocol tests only; no real account login, no streaming. TDLib encrypted message DB enabled as required for search.
 - Expanded MPRIS property projection for rate, volume, repeat, shuffle, unique TrackID and seek checks. Pure tests; real D-Bus still blocked by sandbox socket access.
 - Next: performance/stability hardening, safe state recovery and library caching, then evaluate feasible genuinely gapless pipeline. Do not overclaim Spotify equivalence or physical audio; retain local-only philosophy.
+
+## Milestone 24 · 0.3.12
+- Durable local state: strict bounded JSON reads, private fsynced staged writes, previous validated generation, quarantine and visible recovery warning; refuses to overwrite when both copies are invalid. Directory fsync is not available on all platforms.
+- Persistent root-bound metadata index: unchanged files skip metadata decoding across restarts; explicit Refresh bypasses the cache. Cache validates file stats and paths, not content hashes; same-size/same-mtime edits require Refresh.
+- Transactional playback: selecting a bad or cancelled remote file leaves the playing track and queue intact until a new source actually starts. Resume position is relative to the saved track.
+- Background artwork extraction coalesces latest requests; stale results cannot replace the current/inspected track art.
+- Gapless engine experiment only: two compatible WAV/FLAC lossless streams concatenate exact decoded frames at their boundary; seek and EOF behavior verified through a single MyGo player. No user-facing gapless toggle or full queue integration in this milestone. MP3 is excluded. Physical audio remains unverified.
+- Validation: full test suite, Go vet, module integrity, native build, targeted race tests. Actual native recovery screen in both themes. No package shipped.
+- Next: bounded compatible gapless runs with track-relative timeline and guarded transport, or defer to safe fallback if integration is not trustworthy.

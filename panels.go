@@ -186,26 +186,21 @@ func (a *app) inspectTrack(k string) {
 	}
 	if a.detailKey != k || a.detailArt == nil {
 		a.detailKey = k
-		a.detailArt = nil
-		if k == a.Last {
+		a.detailArt = a.sleeve(t, false)
+		if k == a.Last && a.artwork != nil {
 			a.detailArt = a.artwork
 		} else {
 			path := k
 			if cached := a.cachedTrackPath(k); cached != "" {
 				path = cached
 			}
-			if !strings.HasPrefix(path, "tg:") {
-				scratch := app{}
-				a.detailArt = scratch.albumArt(path)
+			if strings.HasPrefix(path, "tg:") {
+				path = ""
 			}
-		}
-		if art, _ := a.metadataArt(k); art != nil {
-			a.detailArt = art
-		}
-		if a.detailArt == nil {
-			a.detailArt = a.sleeve(t, false)
+			a.queueArtwork("detail", k, path)
 		}
 	}
+
 	a.detailQueue = slices.Clone(a.visible())
 	if !slices.Contains(a.detailQueue, k) {
 		a.detailQueue = slices.Clone(a.Queue)
@@ -219,10 +214,7 @@ func (a *app) playDetail() {
 	if _, ok := a.songs[a.detailKey]; !ok {
 		return
 	}
-	a.cancelCrossfade()
-	a.resetQueue(a.detailQueue, a.detailKey)
-	a.start(a.detailKey)
-	a.show("Now playing")
+	a.playCollection(a.detailQueue, a.detailKey)
 }
 func (s screen) trackDetails(width float32) {
 	c := s.c

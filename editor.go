@@ -319,10 +319,7 @@ func (s screen) playlistPage() {
 							s.largeIcon("Play", 60, true, func() {
 								for _, k := range p.Songs {
 									if _, ok := s.songs[k]; ok {
-										s.cancelCrossfade()
-										s.resetQueue(p.Songs, k)
-										s.start(k)
-										s.show("Now playing")
+										s.playCollection(p.Songs, k)
 										return
 									}
 								}

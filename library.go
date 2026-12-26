@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"github.com/dhowden/tag"
 	"github.com/egoist/mygo"
@@ -62,9 +61,12 @@ type settings struct {
 	Position                    time.Duration
 }
 type app struct {
-	audioEQ *equalizerControl
+	artworkLoader
+	stateStore stateStore
+	audioEQ    *equalizerControl
 	crossfadeState
-	queueEpoch uint64
+	queueEpoch      uint64
+	pendingPlayback *playbackIntent
 	uiState
 	lyrics       []line
 	lyricsTimed  bool
@@ -101,15 +103,11 @@ type app struct {
 func newApp(dir string) *app {
 	a := &app{dir: dir, page: "Home", images: map[string]ui.ImageSource{}, songs: map[string]track{}}
 	a.Volume = .72
-	if dir != "" {
-		data, e := os.ReadFile(filepath.Join(dir, "state.json"))
-		if e == nil {
-			if json.Unmarshal(data, &a.settings) != nil {
-				a.msg = "Could not read settings"
-				a.dir = ""
-			}
-		}
+	a.settings, a.stateStore = loadStateStore(dir, a.settings)
+	if a.stateStore.warning != "" {
+		a.msg = a.stateStore.warning
 	}
+
 	if a.Likes == nil {
 		a.Likes = map[string]bool{}
 	}
@@ -126,21 +124,12 @@ func (a *app) save() {
 	if a.player != nil {
 		a.Position = a.player.Position()
 	}
-	data, err := json.MarshalIndent(a.settings, "", "  ")
-	if err == nil {
-		err = os.MkdirAll(a.dir, 0700)
-	}
-	tmp := filepath.Join(a.dir, "state.tmp")
-	if err == nil {
-		err = os.WriteFile(tmp, data, 0600)
-	}
-	if err == nil {
-		err = os.Rename(tmp, filepath.Join(a.dir, "state.json"))
-	}
-	if err != nil {
+	if err := a.stateStore.save(a.dir, a.settings); err != nil {
 		a.msg = err.Error()
 	}
+
 }
+func (a *app) saveTransport() { cached := a.cached; a.save(); a.cached = cached }
 func readTrack(path string) (t track) {
 	t.Title = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 	f, e := os.Open(path)
@@ -203,7 +192,9 @@ func (a *app) refresh() {
 		a.win.Invalidate()
 	}
 }
-func (a *app) reload() {
+func (a *app) reload()     { a.reloadWithCache(false) }
+func (a *app) coldReload() { a.reloadWithCache(true) }
+func (a *app) reloadWithCache(cold bool) {
 	a.cancelCrossfade()
 	a.generation++
 	a.scanning = true
@@ -213,7 +204,7 @@ func (a *app) reload() {
 			mygo.RunOnMain(func() { a.applyWatchResult(result) })
 		})
 	}
-	a.watcher.submit(libraryWatchRequest{root: a.Root, generation: a.generation, watch: !a.DisableFolderWatch})
+	a.watcher.submit(libraryWatchRequest{root: a.Root, generation: a.generation, watch: !a.DisableFolderWatch, cacheDir: a.dir, cold: cold})
 }
 func (a *app) applyWatchResult(result libraryWatchResult) {
 	if result.generation != a.generation || result.root != a.Root {
@@ -366,34 +357,54 @@ func (a *app) close() {
 		a.file = nil
 	}
 }
-func (a *app) start(k string) {
+func (a *app) start(k string) bool {
 	a.cancelCrossfade()
 	if _, ok := a.songs[k]; !ok {
-		return
+		return false
+	}
+	intent := a.pendingPlayback
+	if intent != nil && intent.key != k {
+		intent = nil
 	}
 	a.cancelTelegramPlayback()
+	a.pendingPlayback = intent
 	path := k
 	if strings.HasPrefix(k, "tg:") {
 		var ready bool
 		path, ready = a.telegramPlaybackPath(k)
 		if !ready {
-			return
+			accepted := a.tg.want == k
+			if !accepted {
+				a.pendingPlayback = nil
+			}
+			return accepted
 		}
 	}
-
 	p, e := openEQPlayer(path, a.equalizerControl())
 	if e != nil {
+		a.pendingPlayback = nil
 		a.msg = fmt.Sprintf("Could not play %s: %v", filepath.Base(k), e)
-		return
+		return false
 	}
-
+	// Closing the old stream will clear pending remote requests. Preserve
+	// the validated intent in a local value, then atomically commit it.
 	a.close()
+	a.pendingPlayback = nil
+	if intent != nil && intent.key == k {
+		if intent.replaceQueue {
+			a.resetQueue(intent.keys, k)
+		}
+		if intent.resume > 0 && intent.resume < p.Duration() {
+			p.Seek(intent.resume)
+		}
+	}
 	p.SetVolume(a.playVolume(k)).SetLoop(a.repeatMode() == repeatOne && !a.sleepAtEnd)
 	a.applyPlaybackControls(p)
 	a.adoptPlayer(k, path, p)
 	p.Play()
 	a.crossfadeWatch()
 	a.save()
+	return true
 }
 
 // Adoption is shared by normal start and actual crossfade promotion. The
@@ -432,13 +443,9 @@ func (a *app) adoptPlayer(k, path string, p *audio.Player) {
 	a.appendHistory(k, now)
 	a.save()
 }
-func (a *app) play(k string) {
-	a.cancelCrossfade()
-	a.resetQueue(a.visible(), k)
-	a.start(k)
-	a.show("Now playing")
-}
+func (a *app) play(k string) { a.playCollection(a.visible(), k) }
 func (a *app) step(delta int) {
+	a.cancelTelegramPlayback()
 	a.cancelCrossfade()
 	pos := a.Position
 	if a.player != nil {
@@ -449,7 +456,11 @@ func (a *app) step(delta int) {
 		return
 	}
 	if len(a.Queue) == 0 && !a.queueEmpty {
-		a.resetQueue(a.visible(), "")
+		keys := a.visible()
+		if len(keys) > 0 && delta > 0 {
+			a.playCollection(keys, keys[0])
+		}
+		return
 	}
 	if k, ok := a.nextQueueKey(delta, false); ok {
 		a.start(k)
@@ -481,11 +492,7 @@ func (a *app) toggle() {
 	}
 	if a.player == nil {
 		if _, ok := a.songs[a.Last]; ok {
-			pos := a.Position
-			a.start(a.Last)
-			if a.player != nil && pos < a.player.Duration() {
-				a.seekTo(pos)
-			}
+			a.resumeSaved(a.Last, a.Position)
 		} else {
 			a.step(1)
 		}

@@ -163,6 +163,10 @@ func (s screen) sidebar() {
 func (s screen) content() {
 	c := s.c
 	ui.Column(c).Grow(1).Basis(0).Label("Main surface").Background(s.paper).Radius(23).Clip().Children(func() {
+		if s.stateStore.warning != "" {
+			ui.Row(c).Margin(8, 18, 0).Padding(10, 12).Radius(10).Background(s.soft).AlignItems(ui.Center).Gap(8).Label("Settings recovery warning").Children(func() { ui.Text(c, s.stateStore.warning).Font("Onest").FontSize(13).TextColor(s.ink).Grow(1).Basis(0) })
+		}
+
 		if s.page == "Settings" {
 			s.preferences()
 			return
