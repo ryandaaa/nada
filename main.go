@@ -65,6 +65,7 @@ func main() {
 	mygo.App.WhenReady(func() {
 		fonts()
 		a.win = mygo.NewWindow(mygo.WindowOptions{Title: "Nada", MinWidth: 780, MinHeight: 610, Width: 1220, Height: 810, Content: ui.View(a.view)})
+		a.win.OnLeaveFullScreen(func() { a.immersive = false; a.refresh() })
 		a.connectMedia()
 		a.reload()
 	})

@@ -16,6 +16,9 @@ import (
 )
 
 type track struct {
+	Genre                string
+	Year                 int
+	Quality              string
 	Title, Artist, Album string
 	Length               time.Duration
 }
@@ -25,6 +28,12 @@ type playlist struct {
 	Offset      float64
 }
 type settings struct {
+	Descriptions                map[string]string
+	Zoom                        float32
+	PanelWidth                  float32
+	LastList                    string
+	ThemeMode                   string
+	NoOnlineArt                 bool
 	Root                        string
 	Dark, Slim, Shuffle, Repeat bool
 	Volume                      float64
@@ -35,6 +44,7 @@ type settings struct {
 	Position                    time.Duration
 }
 type app struct {
+	uiState
 	lyrics      []line
 	tint        ui.Color
 	trackKey    string
@@ -112,6 +122,8 @@ func readTrack(path string) (t track) {
 			t.Title = m.Title()
 		}
 		t.Artist = m.Artist()
+		t.Year = m.Year()
+		t.Genre = m.Genre()
 		t.Album = m.Album()
 	}
 	if t.Artist == "" {
@@ -121,9 +133,11 @@ func readTrack(path string) (t track) {
 		}
 	}
 	f.Seek(0, 0)
-	if p, e := audio.OpenStream(f); e == nil {
-		t.Length = p.Duration()
-		p.Close()
+	if decoder, _, e := audio.NewDecoder(f); e == nil && decoder.SampleRate() > 0 && decoder.Len() > 0 {
+		t.Length = time.Duration(float64(decoder.Len()) / float64(decoder.SampleRate()) * 1e9)
+		if info, err := f.Stat(); err == nil && t.Length > 0 {
+			t.Quality = fmt.Sprintf("%s  ·  %d kbps  ·  %d Hz", strings.ToUpper(strings.TrimPrefix(filepath.Ext(path), ".")), int(float64(info.Size())*.008/t.Length.Seconds()), decoder.SampleRate())
+		}
 	}
 	return
 }
@@ -219,7 +233,9 @@ func (a *app) visible() []string {
 func (a *app) filter() []string {
 	src := a.paths
 	if p := a.current(); p != nil {
-		src = p.Songs
+		if !a.adding && len(p.Songs) > 0 {
+			src = p.Songs
+		}
 	} else if a.page == "Queue" {
 		src = a.Queue
 	} else if a.page == "Home" && a.query != "" {
@@ -230,6 +246,9 @@ func (a *app) filter() []string {
 	q := strings.ToLower(strings.TrimSpace(a.query))
 	var out []string
 	for _, k := range src {
+		if p := a.current(); p != nil && a.adding && slices.Contains(p.Songs, k) {
+			continue
+		}
 		t, ok := a.songs[k]
 		if a.source == "Telegram" && !strings.HasPrefix(k, "tg:") || a.source == "Local" && strings.HasPrefix(k, "tg:") {
 			continue
@@ -244,11 +263,13 @@ func (a *app) filter() []string {
 	if a.page == "Home" && len(out) == 0 && len(src) > 0 && len(a.paths) > 0 && q == "" {
 		return a.paths
 	}
+	a.sortTracks(out)
 	return out
 }
 func (a *app) nav(page string) {
 	a.tg.input = ""
 	a.cached = false
+	a.resetPage()
 	a.page = page
 	a.source = ""
 	a.query = ""
@@ -257,6 +278,8 @@ func (a *app) nav(page string) {
 	a.list = ui.ListState{}
 }
 func (a *app) like(k string) {
+	a.pop = k
+	a.popAt = time.Now()
 	if a.Likes[k] {
 		delete(a.Likes, k)
 	} else {
@@ -305,6 +328,8 @@ func (a *app) start(k string) {
 	a.player = p
 	a.file = f
 	a.Last = k
+	a.eq = 0
+	a.lineIndex = -1
 	a.loadArt(path)
 	a.msg = ""
 	a.Recent = uniqueFront(k, a.Recent)
@@ -312,7 +337,7 @@ func (a *app) start(k string) {
 	p.SetVolume(a.Volume).SetLoop(a.Repeat)
 	p.OnEnd(func() {
 		mygo.RunOnMain(func() {
-			if a.player == p && a.tg.want == "" {
+			if a.player == p && !a.queueEmpty && a.tg.want == "" {
 				a.step(1)
 				a.refresh()
 			}
@@ -321,12 +346,18 @@ func (a *app) start(k string) {
 	p.Play()
 	a.save()
 }
-func (a *app) play(k string) { a.Queue = slices.Clone(a.visible()); a.start(k) }
+func (a *app) play(k string) {
+	a.queueEmpty = false
+	a.Queue = slices.Clone(a.visible())
+	a.start(k)
+	a.show("Now playing")
+}
 func (a *app) step(delta int) {
 	if len(a.Queue) > 0 && !slices.ContainsFunc(a.Queue, func(k string) bool { _, ok := a.songs[k]; return ok }) {
 		a.Queue = nil
 	}
 	if len(a.Queue) == 0 {
+		a.queueEmpty = false
 		a.Queue = slices.Clone(a.visible())
 	}
 	n := len(a.Queue)

@@ -135,7 +135,7 @@ func (a *app) handleTD(ev tdEvent) {
 		switch t.state {
 		case "WaitTdlibParameters":
 			dir := filepath.Join(a.dir, "telegram")
-			cl.request("setTdlibParameters", "params", object{"api_id": t.api, "api_hash": t.hash, "database_directory": dir, "files_directory": filepath.Join(dir, "cache"), "database_encryption_key": t.key, "use_file_database": true, "use_message_database": false, "system_language_code": "en", "device_model": "Nada Desktop", "application_version": "0.2"})
+			cl.request("setTdlibParameters", "params", object{"api_id": t.api, "api_hash": t.hash, "database_directory": dir, "files_directory": filepath.Join(dir, "cache"), "database_encryption_key": t.key, "use_file_database": true, "use_message_database": false, "system_language_code": "en", "device_model": "Nada Desktop", "application_version": "0.3.0"})
 		case "Closed":
 			a.disconnect()
 		}
@@ -159,7 +159,7 @@ func (a *app) handleTD(ev tdEvent) {
 			}
 			k := "tg:" + ev.Extra + ":" + strconv.FormatInt(m.ID, 10)
 			t.files[k] = v.Audio.ID
-			t.tracks[k] = track{name, v.Performer, "Telegram", time.Duration(v.Duration) * time.Second}
+			t.tracks[k] = track{Title: name, Artist: v.Performer, Album: "Telegram", Length: time.Duration(v.Duration) * time.Second}
 		}
 		a.mergeTG()
 		t.note = fmt.Sprintf("%d audio tracks indexed this session.", len(t.tracks))

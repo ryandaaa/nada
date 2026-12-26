@@ -28,6 +28,16 @@ func (a *app) view(c *ui.Context) {
 	if a.publish != nil {
 		a.publish()
 	}
+	a.prepare(c)
+	if !a.modal && c.Shortcut(0, ui.KeyEscape) {
+		if a.immersive {
+			a.full(false)
+		} else if a.panel != "" {
+			a.show("")
+		} else {
+			a.resetPage()
+		}
+	}
 	w, _ := c.Size()
 	s := screen{a, c, ui.Hex("#e1eaf5"), ui.Hex("#fafbfe"), ui.Hex("#19202b"), ui.Hex("#ffffff"), ui.Hex("#edf0f6"), ui.Hex("#657185"), w < 930}
 	if a.Dark {
@@ -36,22 +46,24 @@ func (a *app) view(c *ui.Context) {
 	if a.tint.A > 0 {
 		s.bg = s.bg.Mix(a.tint, .14)
 	}
-	ui.Column(c).Fill().Background(s.bg).Padding(14, 0, 0, 14).Children(func() {
-		if a.immersive {
-			s.stage()
-			s.footer()
-			return
-		}
-		ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Stretch).Children(func() { s.sidebar(); s.content() })
+	s.chrome()
+	if a.immersive {
+		s.stage()
+		return
+	}
+	ui.Column(c).Fill().Background(s.bg).Padding(0, 14, 0, 14).Children(func() {
+		ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Stretch).Children(func() { s.sidebar(); s.workspace() })
 		s.footer()
 	})
+	s.modalView()
 }
+
 func (s screen) text(v string) ui.Element {
 	return ui.Text(s.c, v).Font("Onest").FontSize(14).TextColor(s.ink).SingleLine().Ellipsis("…")
 }
 func (s screen) head(v string) { s.text(v).Font("Onest Bold").FontSize(22) }
 func (s screen) button(name, label string, active bool, fn func()) {
-	b := ui.Row(s.c.Key(name + label)).Height(38).Radius(8).Padding(10).Gap(9).AlignItems(ui.Center).Label(name).Tooltip(name).Focusable().OnClick(fn)
+	b := ui.Row(s.c.Key(name + label)).Height(38).Radius(8).Padding(10).Gap(9).AlignItems(ui.Center).Label(name).Tooltip(name).Cursor(ui.CursorPointer).Focusable().OnClick(fn)
 	if active {
 		b.Background(s.sel)
 	} else if b.Hovered() {
@@ -118,13 +130,20 @@ func (s screen) sidebar() {
 		if slim {
 			s.button("Add", "", false, func() { s.nav("New playlist") })
 		}
-		s.button("Queue", "", s.page == "Queue", func() { s.nav("Queue") })
+		s.button("Settings", "", s.page == "Settings", func() { s.nav("Settings") })
 	})
 }
 func (s screen) content() {
 	c := s.c
-	ui.Column(c).Grow(1).Basis(0).Background(s.paper).Radius(23, 0, 0, 23).Clip().Children(func() {
-		s.banner()
+	ui.Column(c).Grow(1).Basis(0).Background(s.paper).Radius(0, 0, 23, 23).Clip().Children(func() {
+		if s.page == "Settings" {
+			s.preferences()
+			return
+		}
+		if s.current() != nil {
+			s.playlistPage()
+			return
+		}
 		ui.Column(c).Grow(1).Basis(0).Padding(20, 32, 10).Gap(16).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Gap(5).Grow(1).Basis(0).Height(45).Padding(0, 16).Background(s.soft).Radius(24).Children(func() {
@@ -141,7 +160,7 @@ func (s screen) content() {
 					s.button("Folder", "", false, s.folder)
 					s.button("Refresh", "", false, s.reload)
 				}
-				s.button("Theme", "", false, func() { s.Dark = !s.Dark; s.save() })
+				s.button("Theme", "", false, func() { s.Dark = !s.Dark; s.ThemeMode = ""; s.save() })
 			})
 			if s.scanning {
 				s.text("Reading music folder…")
@@ -177,7 +196,7 @@ func (s screen) content() {
 			if s.source == "Telegram" || s.source == "Local" {
 				title = s.source
 			}
-			s.head(title)
+			s.heading(title)
 			ids := s.visible()
 			if len(ids) == 0 && !s.scanning {
 				if len(s.paths) == 0 {
@@ -193,29 +212,31 @@ func (s screen) content() {
 func (s screen) row(i int, k string) {
 	c := s.c
 	t := s.songs[k]
-	row := ui.Row(c.Key(k)).Height(46).AlignItems(ui.Center).Padding(0, 10).Gap(14).Radius(9)
-	if k == s.Last || row.Hovered() {
-		row.Background(s.soft)
-	}
-	row.Children(func() {
-		if k == s.Last {
-			ui.Icon(c, symbols["Nada"]).Size(18, 18).TextColor(s.ink)
-		} else {
-			s.text(fmt.Sprint(i + 1)).Width(18).TextColor(s.mut)
+	ui.Column(c.Key("group" + k)).Children(func() {
+		row := ui.Row(c.Key(k)).Height(54).AlignItems(ui.Center).Padding(0, 10).Gap(14).Radius(9)
+		if k == s.Last || row.Hovered() || s.selected[k] {
+			row.Background(s.soft)
 		}
-		ui.Row(c).Grow(1).Basis(0).Height(44).AlignItems(ui.Center).Label("Play " + t.Title).OnClick(func() { s.play(k) }).Children(func() {
-			s.text(t.Title).Font("Onest Bold").Grow(1.4).Basis(0)
-			s.text(t.Artist).TextColor(s.mut).Grow(1).Basis(0)
-			if !s.compact {
-				s.text(t.Album).TextColor(s.mut).Grow(1).Basis(0)
+		s.drag(row, k)
+		row.Children(func() {
+			if k == s.Last && s.player != nil {
+				s.meter()
+			} else {
+				s.text(fmt.Sprint(i + 1)).Width(18).TextColor(s.mut)
 			}
+			ui.Row(c).Grow(1).Basis(0).Height(44).AlignItems(ui.Center).Label("Play " + t.Title).Cursor(ui.CursorPointer).OnClick(func() { s.choose(i, k) }).Children(func() {
+				s.text(t.Title).Font("Onest Bold").Grow(1.4).Basis(0)
+				s.text(t.Artist).TextColor(s.mut).Grow(1).Basis(0)
+				if !s.compact {
+					s.text(t.Album).TextColor(s.mut).Grow(1).Basis(0)
+				}
+			})
+			s.heart(k)
+			s.text(clock(t.Length)).TextColor(s.mut).Width(45)
+			s.rowActions(k)
 		})
-		col := s.mut
-		if s.Likes[k] {
-			col = ui.Hex("#d95a79")
+		if s.pick == k {
+			s.queueActions(k)
 		}
-		ui.Icon(c, symbols["Liked Songs"]).Size(18, 18).TextColor(col).Label("Like " + k).OnClick(func() { s.like(k) })
-		s.text(clock(t.Length)).TextColor(s.mut).Width(45)
-		s.rowActions(k)
 	})
 }

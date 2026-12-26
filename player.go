@@ -6,7 +6,7 @@ import (
 	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
 	"image"
-	"math"
+
 	"os"
 	"time"
 )
@@ -25,7 +25,7 @@ func (a *app) albumArt(path string) (src ui.ImageSource) {
 	defer f.Close()
 	if m, e := tag.ReadFrom(f); e == nil {
 		if pic := m.Picture(); pic != nil && len(pic.Data) < 24<<20 {
-			src = decode(pic.Data)
+			src = square(pic.Data)
 			if src != nil {
 				a.tint = tint(pic.Data)
 			}
@@ -34,38 +34,14 @@ func (a *app) albumArt(path string) (src ui.ImageSource) {
 	}
 	return nil
 }
-func (s screen) stage() {
-	ui.Column(s.c).Grow(1).Center().Gap(14).Background(s.paper).Radius(23, 0, 0, 23).Children(func() {
-		_, h := s.c.Size()
-		d := min(400, h*.46)
-		if len(s.lyrics) > 0 {
-			d = h * .26
-		}
-		if s.artwork != nil {
-			ui.Image(s.c, s.artwork).Size(d, d).Fit(ui.Cover).Radius(20)
-		} else {
-			ui.Icon(s.c, symbols["Nada"]).Size(90, 90).TextColor(s.mut)
-		}
-		t := s.songs[s.Last]
-		s.head(t.Title)
-		s.text(t.Artist)
-		if len(s.lyrics) > 0 {
-			s.lines()
-		}
-		s.button("Close", "", false, func() { s.immersive = false })
-	})
-}
-func (s screen) slider(label string, v *float64, limit float64, wave bool) ui.Element {
+func (s screen) slider(label string, v *float64, limit float64) ui.Element {
 	el := ui.SliderBase(s.c.Key(label), v, 0, limit).Label(label).Height(26)
 	ratio := float32(min(1, max(0, *v/limit)))
 	color := ui.Hex("#294465")
-	if s.Dark {
+	if s.immersive {
+		color = s.ink
+	} else if s.Dark {
 		color = ui.Hex("#b9d7ff")
-	}
-	phase := 0.
-	if wave && !s.c.Preferences().ReduceMotion {
-		phase = float64(time.Now().UnixMilli()%1800) * math.Pi / 900
-		s.c.After(33 * time.Millisecond)
 	}
 	return el.Draw(func(p *ui.Painter, r ui.Rect) {
 		x := r.X + 2 + (r.W-4)*ratio
@@ -77,12 +53,7 @@ func (s screen) slider(label string, v *float64, limit float64, wave bool) ui.El
 		if x+6 < r.X+r.W {
 			p.Fill(ui.Rect{X: x + 6, Y: y - h/2, W: r.X + r.W - x - 6, H: h}, s.mut, 4)
 		}
-		if wave {
-			fy := func(u float32) float32 { return y + 3*float32(math.Sin(float64(u-r.X)*math.Pi/12-phase)) }
-			for u := r.X; u < x-7; u += 2 {
-				p.Line(u, fy(u), u+2, fy(u+2), 3, color)
-			}
-		} else if x > r.X+6 {
+		if x > r.X+6 {
 			p.Fill(ui.Rect{X: r.X, Y: y - h/2, W: x - r.X - 6, H: h}, color, 4)
 		}
 		p.Fill(ui.Rect{X: x - 2, Y: y - 11, W: 4, H: 22}, color, 2)
@@ -111,19 +82,22 @@ func (s screen) footer() {
 	w, _ := c.Size()
 	ui.Row(c).Height(100).Padding(0, 22, 0, 6).AlignItems(ui.Center).Gap(16).Children(func() {
 		ui.Row(c).Grow(1).Basis(0).Gap(12).AlignItems(ui.Center).Children(func() {
-			if s.artwork != nil && w > 800 {
-				ui.Image(c, s.artwork).Size(54, 54).Fit(ui.Cover).Radius(9).OnClick(func() { s.immersive = true })
+			if !s.immersive && s.artwork != nil && w > 800 {
+				ui.Image(c, s.artwork).Size(54, 54).Fit(ui.Cover).Radius(9).OnClick(func() { s.switchPanel("Now playing") })
 			}
 			ui.Column(c).Grow(1).Basis(0).Gap(3).Children(func() {
+				if s.immersive {
+					return
+				}
 				if t.Title == "" {
 					s.text("Nothing playing").TextColor(s.mut)
 				} else {
-					s.text(t.Title).Font("Onest Bold")
+					s.text(t.Title).Font("Onest Bold").OnClick(func() { s.switchPanel("Now playing") })
 					s.text(t.Artist).TextColor(s.mut).FontSize(13)
 				}
 			})
-			if t.Title != "" && w > 900 {
-				s.button("Liked Songs", "", s.Likes[s.Last], func() { s.like(s.Last) })
+			if !s.immersive && t.Title != "" && w > 900 {
+				s.heart(s.Last)
 			}
 		})
 		ui.Column(c).Grow(1.7).Basis(0).MinWidth(250).Gap(3).Children(func() {
@@ -147,20 +121,23 @@ func (s screen) footer() {
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 				s.text(clock(pos)).FontSize(12).TextColor(s.mut)
 				v := pos.Seconds()
-				if s.slider("Seek", &v, max(1, d.Seconds()), action == "Pause").Grow(1).Changed() && s.player != nil {
+				if s.slider("Seek", &v, max(1, d.Seconds())).Grow(1).Changed() && s.player != nil {
 					s.player.Seek(time.Duration(v * 1e9))
 				}
 				s.text(clock(d)).FontSize(12).TextColor(s.mut)
 			})
 		})
 		ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Center).Justify(ui.End).Gap(10).Children(func() {
+			if w > 1000 {
+				s.button("Lyrics", "", s.panel == "Lyrics", func() { s.switchPanel("Lyrics") })
+			}
 			if w > 820 {
-				s.button("Expand", "", s.immersive, func() { s.immersive = !s.immersive })
+				s.button("Expand", "", s.immersive, func() { s.full(!s.immersive) })
 			}
 			if w > 670 {
-				s.button("Queue", "", s.page == "Queue", func() { s.immersive = false; s.nav("Queue") })
+				s.button("Queue", "", s.panel == "Queue", func() { s.switchPanel("Queue") })
 			}
-			if s.slider("Volume", &s.Volume, 1, false).Width(min(110, w*.1)).Changed() && s.player != nil {
+			if s.slider("Volume", &s.Volume, 1).Width(min(110, w*.1)).Changed() && s.player != nil {
 				s.player.SetVolume(s.Volume)
 			}
 		})

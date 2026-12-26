@@ -2,11 +2,11 @@
 
 Native desktop player built with Go and MyGo. Onest is embedded. The sidebar wordmark and launcher initial are custom SVG outlines.
 
-![Nada home](docs/screens/06-Dark.png)
+![Nada home](docs/screens/12-One.png)
 
 ## Debian 13 · amd64
 
-For a downloaded package, run `sudo apt install ./nada_0.2.0_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. Use Refresh after adding files.
+For a downloaded package, run `sudo apt install ./nada_0.3.0_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. Use Refresh after adding files.
 
 If building from a checkout, install Go 1.27.3 or later and run
 
@@ -20,11 +20,15 @@ go build -o nada .
 Run `sh packaging/debian.sh` on Debian to build the package in dist. The Linux desktop backend uses GTK 3. Playback uses PulseAudio or ALSA. No web engine is used for the UI.
 
 ## Listening
+ 
+- Settings controls theme and interface scaling. Small windows cap zoom to keep controls accessible. Native title bar colors depend on desktop support.
+- Selecting a track opens Now Playing. Queue shares the right panel. Press Escape to exit fullscreen.
+- Fullscreen online artwork is enabled by default. It sends artist and title to iTunes Search, then uses a numeric Picsum seed if needed. Images are cached locally. Choose Settings → Local only to disable lookups.
 
 - Search reads track title, artist and album. Local formats are MP3, FLAC, Ogg Vorbis and WAV. File names provide a fallback for missing tags.
 - Click a title to play its visible collection. The queue cycles. Repeat loops just the current song. Shuffle chooses a different next index when there is more than one item.
-- Click + beside Playlists to create a list. Use + on a library row to add to a list or enqueue. Minus removes a reference from the list or queue and leaves the file in place.
-- Use Cover on a playlist to select a PNG or JPEG. The slider changes the crop. Keep the image at its original path.
+- Click + beside Playlists to create a list. Use + on a row to choose playlists, then Done to apply. Ctrl and Shift select multiple songs. Open the overflow menu for queue actions. Minus removes a reference from the list or queue and leaves the file in place.
+- Use Cover on a playlist to select a PNG or JPEG. Drag the cover to reposition it. Keep the image at its original path.
 - Click the artwork or expand control for immersive playback. Matching local files such as Track.flac and Track.lrc enable timed text. Click a line to seek.
 - Favorites, playlists, queue, theme, volume and playback position are local. On Linux this state is stored in the Nada directory under XDG_CONFIG_HOME or ~/.config. Keep one instance open at a time.
 - Linux exposes basic transport and track metadata on org.mpris.MediaPlayer2.Nada when a session bus is available.
