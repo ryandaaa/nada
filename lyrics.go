@@ -140,7 +140,7 @@ func validLyricName(name string) bool {
 	return (ext == ".lrc" || ext == ".txt") && len(name) == 64+len(ext) && strings.Trim(name[:64], "0123456789abcdef") == ""
 }
 func (a *app) lyricSourcePath(k string) string {
-	if p := a.tg.cache[k]; p != "" {
+	if p := a.cachedTrackPath(k); p != "" {
 		return p
 	}
 	return k

@@ -44,7 +44,7 @@ func (s screen) openPicker(k string) {
 		img := s.artwork
 		if key != s.Last {
 			img = nil
-			if tmp := s.tg.cache[key]; tmp != "" {
+			if tmp := s.cachedTrackPath(key); tmp != "" {
 				key = tmp
 			}
 			if !strings.HasPrefix(key, "tg:") {

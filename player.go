@@ -144,7 +144,7 @@ func (s screen) footer() {
 			if s.slider("Volume", &s.Volume, 1).Width(min(110, w*.1)).Changed() {
 				s.cancelCrossfade()
 				if s.player != nil {
-					s.player.SetVolume(effectiveVolume(s.Volume, s.ReplayGainMode, s.songs[s.Last].Gain))
+					s.player.SetVolume(s.playVolume(s.Last))
 				}
 				s.save()
 			}

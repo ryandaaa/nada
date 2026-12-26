@@ -13,7 +13,7 @@ cp README.md fonts/OFL.txt "$work/usr/share/doc/nada/"
 cp -r licenses "$work/usr/share/doc/nada/"
 cat >"$work/DEBIAN/control" <<'CONTROL'
 Package: nada
-Version: 0.3.10
+Version: 0.3.11
 Section: sound
 Priority: optional
 Architecture: amd64
@@ -23,4 +23,4 @@ Recommends: xdg-desktop-portal
 Description: Native music player for personal audio collections
  Local library, playlists and optional Telegram audio in a desktop player.
 CONTROL
-dpkg-deb -Zgzip --root-owner-group --build "$work" "$out/nada_0.3.10_amd64.deb"
+dpkg-deb -Zgzip --root-owner-group --build "$work" "$out/nada_0.3.11_amd64.deb"

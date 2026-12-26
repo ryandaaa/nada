@@ -83,7 +83,7 @@ func (a *app) crossfadeKey() (key, path string, ok bool) {
 	}
 	path = key
 	if strings.HasPrefix(key, "tg:") || a.tg.files[key] != 0 {
-		path = a.tg.cache[key]
+		path = a.cachedTrackPath(key)
 	}
 	if path == "" {
 		return "", "", false
@@ -113,7 +113,7 @@ func (a *app) cancelCrossfade() {
 	}
 	if a.fadeActive && a.fadeOutgoing != nil && a.fadeOutgoing == a.player {
 		a.fadeSuppressed = a.fadeOutgoing
-		a.fadeOutgoing.SetVolume(effectiveVolume(a.Volume, a.ReplayGainMode, a.songs[a.Last].Gain))
+		a.fadeOutgoing.SetVolume(a.playVolume(a.Last))
 	}
 	a.fadeOutgoing = nil
 	a.fadeIncoming = nil
@@ -201,8 +201,9 @@ func (a *app) beginFadeOpen(p *audio.Player, key, path string) {
 	a.fadeQueue = slices.Clone(a.Queue)
 	a.fadeDuration = a.crossfadeSettings.duration()
 	a.fadeOpening = true
+	control := a.equalizerControl()
 	go func() {
-		next := openCrossfadeStream(path)
+		next := openCrossfadeStream(path, control)
 		delivered := false
 		mygo.RunOnMain(func() {
 			delivered = true
@@ -217,30 +218,19 @@ func (a *app) beginFadeOpen(p *audio.Player, key, path string) {
 
 // Do not crash the app or leak a file when an optional prefetched
 // source has a malformed header. Normal playback can report its own error.
-func openCrossfadeStream(path string) (next *audio.Player) {
+func openCrossfadeStream(path string, controls ...*equalizerControl) *audio.Player {
 	if st, err := os.Stat(path); err != nil || !st.Mode().IsRegular() {
 		return nil
 	}
-	f, err := os.Open(path)
+	var ctl *equalizerControl
+	if len(controls) > 0 {
+		ctl = controls[0]
+	}
+	p, err := openEQPlayer(path, ctl)
 	if err != nil {
 		return nil
 	}
-	defer func() {
-		if recover() != nil {
-			if next != nil {
-				next.Close()
-			} else {
-				f.Close()
-			}
-			next = nil
-		}
-	}()
-	next, err = audio.OpenStream(f)
-	if err != nil {
-		f.Close()
-		return nil
-	}
-	return next
+	return p
 }
 
 // acceptFadeOpen is isolated to allow stale-generation and short-track
@@ -287,8 +277,8 @@ func crossfadeGains(progress, from, to float64) (float64, float64) {
 // multiplier. Linear complementary gains avoid the extra combined gain of
 // equal-power fades on correlated signals. MyGo ramps changes over 5 ms.
 func (a *app) setFadeGains(progress float64) {
-	from := effectiveVolume(a.Volume, a.ReplayGainMode, a.songs[a.Last].Gain)
-	to := effectiveVolume(a.Volume, a.ReplayGainMode, a.songs[a.fadeKey].Gain)
+	from := a.playVolume(a.Last)
+	to := a.playVolume(a.fadeKey)
 	from, to = crossfadeGains(progress, from, to)
 	a.fadeOutgoing.SetVolume(from)
 	a.fadeIncoming.SetVolume(to)
@@ -407,7 +397,7 @@ func (a *app) crossfadeEnded(p *audio.Player) bool {
 	p.Close()
 	a.player = nil
 	a.file = nil
-	next.SetVolume(effectiveVolume(a.Volume, a.ReplayGainMode, a.songs[key].Gain))
+	next.SetVolume(a.playVolume(key))
 	a.adoptPlayer(key, path, next)
 	a.crossfadeWatch()
 	return true

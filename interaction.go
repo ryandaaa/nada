@@ -5,11 +5,13 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"math"
+	"slices"
 	"time"
 )
 
 type uiState struct {
 	drawerState
+	settingsSection string
 	waveformState
 	collectionsState
 	commandState
@@ -110,68 +112,146 @@ func (s screen) chrome() {
 		s.msg = err.Error()
 	}
 }
+func (a *app) openSettings(section string) { a.nav("Settings"); a.settingsSection = section }
 func (s screen) preferences() {
 	c := s.c
-	ui.Scroll(c).Fill().Padding(32).Gap(20).Children(func() {
-		s.head("Settings")
-		s.text("Appearance").Font("Onest Bold")
-		ui.Row(c).Gap(8).Children(func() {
-			for _, name := range []string{"System", "Light", "Dark"} {
-				s.option(name, s.ThemeMode == "System" && name == "System" || s.ThemeMode != "System" && (name == "Dark" && s.Dark || name == "Light" && !s.Dark), func() { s.ThemeMode = name; s.Dark = name == "Dark"; s.chromeColor = ""; s.save() })
-			}
-		})
-		s.canvasPreferences()
-		s.text("Interface scale").Font("Onest Bold")
+	sections := []string{"Appearance", "Playback", "Library", "Privacy", "Shortcuts"}
+	if !slices.Contains(sections, s.settingsSection) {
+		s.settingsSection = "Appearance"
+	}
+	ui.Column(c).Fill().Padding(22, 26, 6).Gap(18).Children(func() {
+		s.text("Settings").Font("Onest Bold").FontSize(30)
 		ui.Row(c).Wrap().Gap(8).Children(func() {
-			for _, n := range []int{0, 75, 80, 90, 100, 110, 125, 150, 175, 200} {
-				v := float32(n) / 100
-				name := fmt.Sprintf("%d%%", n)
-				if n == 0 {
-					name = "System"
+			for _, section := range sections {
+				on := s.settingsSection == section
+				b := ui.Row(c.Key("settings-tab:"+section)).Height(40).Padding(0, 14).Radius(20).Center().Label("Settings " + section).Focusable().Cursor(ui.CursorPointer).OnClick(func() { s.settingsSection = section })
+				if on {
+					b.Background(s.ink)
+				} else if b.Hovered() {
+					b.Background(s.soft)
 				}
-				s.option(name, s.Zoom == v, func() { s.Zoom = v; s.save() })
-			}
-		})
-		s.text(fmt.Sprintf("Effective scale %.0f%% (limited by window size)", 100*c.Zoom())).TextColor(s.mut)
-		s.text("Playback").Font("Onest Bold")
-		s.text("ReplayGain").Font("Onest Bold").FontSize(13)
-		ui.Row(c).Wrap().Gap(8).Children(func() {
-			for _, mode := range []string{"Off", "Track", "Album"} {
-				s.option(mode, s.ReplayGainMode == mode || mode == "Off" && s.ReplayGainMode == "", func() {
-					s.cancelCrossfade()
-					s.ReplayGainMode = mode
-					if s.player != nil {
-						s.player.SetVolume(effectiveVolume(s.Volume, mode, s.songs[s.Last].Gain))
+				b.Children(func() {
+					fg := s.ink
+					if on {
+						fg = s.paper
 					}
-					s.save()
+					s.text(section).TextColor(fg).FontSize(13)
 				})
 			}
 		})
-		s.text("Normalize using existing gain tags. No changes to your audio files.").FontSize(12).TextColor(s.mut)
-		if s.ReplayGainMode != "" && s.ReplayGainMode != "Off" && s.Last != "" {
-			s.text("Current track: " + s.songs[s.Last].Gain.status(s.ReplayGainMode)).FontSize(12).TextColor(s.mut)
-		}
-		s.playbackPreferences()
-		s.crossfadePreferences()
-		s.text("Library").Font("Onest Bold")
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			s.text("Automatically watch music folder").Grow(1)
-			s.option(map[bool]string{true: "Off", false: "On"}[s.DisableFolderWatch], !s.DisableFolderWatch, func() {
-				s.DisableFolderWatch = !s.DisableFolderWatch
-				s.save()
-				if s.win != nil {
-					s.reload()
-				}
-			})
-		})
-		s.text("New or changed audio is indexed automatically; original files are never rewritten.").FontSize(12).TextColor(s.mut)
-		s.text("Fullscreen backgrounds").Font("Onest Bold")
-		s.text("Fullscreen shares title and artist with iTunes. Picsum receives only a number.").FontSize(12).TextColor(s.mut)
-		ui.Row(c).Gap(8).Children(func() {
-			s.option("Online", !s.NoOnlineArt, func() { s.NoOnlineArt = false; s.save() })
-			s.option("Local only", s.NoOnlineArt, func() { s.NoOnlineArt = true; s.save() })
+		ui.Scroll(c.Key("pref:"+s.settingsSection)).Grow(1).Basis(0).Padding(4, 6, 20, 0).Gap(18).Children(func() {
+			switch s.settingsSection {
+			case "Playback":
+				s.playbackSettingsPage()
+			case "Library":
+				s.librarySettingsPage()
+			case "Privacy":
+				s.privacySettingsPage()
+			case "Shortcuts":
+				s.shortcutSettingsPage()
+			default:
+				s.appearanceSettingsPage()
+			}
 		})
 	})
+}
+func (s screen) appearanceSettingsPage() {
+	c := s.c
+	s.head("Appearance")
+	ui.Row(c).Gap(8).Children(func() {
+		for _, name := range []string{"System", "Light", "Dark"} {
+			s.option(name, s.ThemeMode == "System" && name == "System" || s.ThemeMode != "System" && (name == "Dark" && s.Dark || name == "Light" && !s.Dark), func() { s.ThemeMode = name; s.Dark = name == "Dark"; s.chromeColor = ""; s.save() })
+		}
+	})
+	s.canvasPreferences()
+	s.text("Interface scale").Font("Onest Bold")
+	ui.Row(c).Wrap().Gap(8).Children(func() {
+		for _, n := range []int{0, 75, 80, 90, 100, 110, 125, 150, 175, 200} {
+			v := float32(n) / 100
+			label := fmt.Sprintf("%d%%", n)
+			if n == 0 {
+				label = "System"
+			}
+			s.option(label, s.Zoom == v, func() { s.Zoom = v; s.save() })
+		}
+	})
+	s.text(fmt.Sprintf("Effective scale %.0f%% (limited by window size)", 100*c.Zoom())).TextColor(s.mut)
+}
+func (s screen) playbackSettingsPage() {
+	c := s.c
+	s.head("Playback")
+	s.text("ReplayGain").Font("Onest Bold").FontSize(13)
+	ui.Row(c).Wrap().Gap(8).Children(func() {
+		for _, mode := range []string{"Off", "Track", "Album"} {
+			s.option(mode, s.ReplayGainMode == mode || mode == "Off" && s.ReplayGainMode == "", func() {
+				s.cancelCrossfade()
+				s.ReplayGainMode = mode
+				if s.player != nil {
+					s.player.SetVolume(s.playVolume(s.Last))
+				}
+				s.save()
+			})
+		}
+	})
+	s.text("Normalize using existing gain tags. No changes to your audio files.").FontSize(12).TextColor(s.mut)
+	if s.ReplayGainMode != "" && s.ReplayGainMode != "Off" && s.Last != "" {
+		s.text("Current track: " + s.songs[s.Last].Gain.status(s.ReplayGainMode)).FontSize(12).TextColor(s.mut)
+	}
+	s.playbackPreferences()
+	s.crossfadePreferences()
+	s.equalizerPreferences()
+}
+func (s screen) librarySettingsPage() {
+	c := s.c
+	s.head("Library")
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Column(c).Grow(1).Basis(0).Gap(5).Children(func() {
+			s.text("Music folder").Font("Onest Bold")
+			root := s.Root
+			if root == "" {
+				root = "Not selected"
+			}
+			s.text(root).TextColor(s.mut).FontSize(13).Tooltip(root)
+		})
+		s.action("Choose folder", s.folder)
+		s.action("Open files", s.chooseAudioFiles)
+		s.button("Refresh", "", false, s.reload)
+	})
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		s.text("Automatically watch music folder").Grow(1)
+		s.option(map[bool]string{true: "Off", false: "On"}[s.DisableFolderWatch], !s.DisableFolderWatch, func() {
+			s.DisableFolderWatch = !s.DisableFolderWatch
+			s.save()
+			if s.win != nil {
+				s.reload()
+			}
+		})
+	})
+	s.text("New or changed audio is indexed automatically; original files are never rewritten.").FontSize(12).TextColor(s.mut)
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() { s.text("Playlist portability").Grow(1); s.action("Import M3U", s.importM3U) })
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() { s.text("Telegram library").Grow(1); s.action("Manage Telegram", func() { s.nav("Telegram") }) })
+	s.backupPreferences()
+}
+func (s screen) privacySettingsPage() {
+	c := s.c
+	s.head("Privacy")
+	s.text("Fullscreen backgrounds").Font("Onest Bold")
+	s.text("Online artwork sends title and artist to iTunes Search. Picsum receives only a number.").FontSize(12).TextColor(s.mut)
+	ui.Row(c).Gap(8).Children(func() {
+		s.option("Online", !s.NoOnlineArt, func() { s.NoOnlineArt = false; s.save() })
+		s.option("Local only", s.NoOnlineArt, func() { s.NoOnlineArt = true; s.save() })
+	})
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		s.text("Local listening history").Grow(1)
+		s.action("Manage history", func() { s.nav("History") })
+	})
+}
+func (s screen) shortcutSettingsPage() {
+	c := s.c
+	s.head("Keyboard shortcuts")
+	for _, row := range [][2]string{{"Command palette", "Ctrl K"}, {"Search music", "Ctrl F"}, {"Play/pause", "Space / Ctrl Space"}, {"Next / previous track", "Ctrl Shift → / ←"}, {"Seek 10 seconds", "Alt → / ←"}, {"Volume", "Ctrl ↑ / ↓"}, {"Mute / unmute", "Ctrl M"}, {"Queue", "Ctrl J"}, {"Now Playing", "Ctrl L"}, {"Settings", "Ctrl ,"}, {"Immersive mode", "F11"}, {"Undo removal", "Ctrl Z"}} {
+		ui.Row(c).Height(34).AlignItems(ui.Center).Gap(12).Children(func() { s.text(row[0]).Grow(1); s.text(row[1]).TextColor(s.mut).FontSize(13) })
+	}
 }
 func (s screen) option(label string, on bool, fn func()) {
 	bg, fg := s.soft, s.ink

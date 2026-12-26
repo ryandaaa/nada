@@ -49,6 +49,10 @@ func clock(d time.Duration) string {
 	return fmt.Sprintf("%d:%02d", int(d.Seconds())/60, int(d.Seconds())%60)
 }
 func main() {
+	mygo.App.SetName("Nada")
+	if !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
 	home, _ := os.UserHomeDir()
 	config, e := os.UserConfigDir()
 	if e != nil {
@@ -58,16 +62,33 @@ func main() {
 	if a.Root == "" {
 		a.Root = filepath.Join(home, "Music")
 	}
-	if len(os.Args) > 1 {
-		a.Root, _ = filepath.Abs(os.Args[1])
+	wd, _ := os.Getwd()
+	files, folder := resolveAudioArgs(os.Args[1:], wd)
+	if folder != "" && len(files) == 0 {
+		a.Root = folder
 	}
+	mygo.App.OnSecondInstance(func(args []string, workingDir string) {
+		if a.win != nil {
+			a.win.Show()
+			a.win.Focus()
+		}
+		next, folder := resolveAudioArgs(args, workingDir)
+		if len(next) > 0 {
+			a.openFiles(next, true)
+		} else if folder != "" {
+			a.Root = folder
+			a.reload()
+		}
+	})
+	mygo.App.OnOpenFile(func(path string) { f, _ := resolveAudioArgs([]string{path}, wd); a.openFiles(f, true) })
+
 	defer a.close()
 	mygo.App.WhenReady(func() {
 		fonts()
 		a.win = mygo.NewWindow(mygo.WindowOptions{Title: "Nada", MinWidth: 780, MinHeight: 610, Width: 1220, Height: 810, Content: ui.View(a.view)})
 		a.win.OnLeaveFullScreen(func() { a.immersive = false; a.refresh() })
 		a.connectMedia()
-		a.reload()
+		a.restoreExplicitThenReload(files)
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)

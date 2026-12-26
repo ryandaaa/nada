@@ -41,7 +41,7 @@ func (a *app) changeVolume(v float64) {
 	a.cancelCrossfade()
 	a.Volume = max(0, min(1, v))
 	if a.player != nil {
-		a.player.SetVolume(effectiveVolume(a.Volume, a.ReplayGainMode, a.songs[a.Last].Gain))
+		a.player.SetVolume(a.playVolume(a.Last))
 	}
 	a.save()
 }
@@ -135,6 +135,7 @@ func (a *app) commandResults() []nadaCommand {
 		{"Next track", "Ctrl Shift Right", "Next", func() { a.step(1) }},
 		{"Previous track", "Ctrl Shift Left", "Previous", func() { a.step(-1) }},
 		{"Open Library", "", "Library", func() { a.nav("Library") }},
+		{"Open audio files", "", "Folder", a.chooseAudioFiles},
 		{"Browse artists", "", "Artists", func() { a.nav("Artists") }},
 		{"Browse albums", "", "Albums", func() { a.nav("Albums") }},
 		{"Search music", "Ctrl F", "Search", func() { a.nav("Search") }},
@@ -143,6 +144,8 @@ func (a *app) commandResults() []nadaCommand {
 		{"Liked Songs", "", "Liked Songs", func() { a.nav("Liked Songs") }},
 		{"Listening history", "", "History", func() { a.nav("History") }},
 		{"Open Settings", "Ctrl ,", "Settings", func() { a.nav("Settings") }},
+		{"Playback settings", "", "Settings", func() { a.openSettings("Playback") }},
+		{"Keyboard shortcuts", "", "Settings", func() { a.openSettings("Shortcuts") }},
 		{"New playlist", "", "Add", func() { a.nav("New playlist") }},
 		{"Import playlist M3U", "", "Import", a.importM3U},
 		{"Toggle theme", "", "Theme", func() { a.Dark = !a.Dark; a.ThemeMode = ""; a.save() }},

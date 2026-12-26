@@ -14,7 +14,7 @@ func (a *app) trackFile(k string) (string, bool) {
 	}
 	path := k
 	if strings.HasPrefix(k, "tg:") {
-		path = a.tg.cache[k]
+		path = a.cachedTrackPath(k)
 	}
 	if path == "" {
 		return "", false

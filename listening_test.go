@@ -168,7 +168,7 @@ func TestListening20Screens(t *testing.T) {
 		tt.Frame()
 		snapshot(t, tt, filepath.Join(dir, "20-Undo-"+mode+".png"))
 		a.undoRemoval()
-		a.nav("Settings")
+		a.openSettings("Playback")
 		tt.Frame()
 		// Scroll playback settings into view; screenshot only actual toolkit output.
 		r, _ := tt.Find("Main surface")

@@ -23,3 +23,11 @@
 - Optional waveform from decoded local PCM with bounded background analysis/cache. Current-track seek/other-track preview.
 - Local LRC/TXT import and sidecar, timed offset adjustment, follow/manual scroll and seek; no fetching lyrics. File actions in track menu.
 - Next: genuine DSP EQ if feasible (no fake UI), further operational hardening and local library portability; then Telegram incremental indexing/cache where safe.
+
+## Milestone 23 · 0.3.11
+- Real optional five-band PCM equalizer, bitrate-independent source-rate filters and safe headroom with decoder buffer latency. Measured response, actual stream and live parameter tests. Off by default; no physical acoustic verification.
+- Categorized native Settings tabs, shortcuts reference and library controls. Portable .nadabackup local merge/export excludes audio/Telegram/history and uses safe root-relative matching; explicit preview, non-destructive import, rollback tests.
+- OS Open With, selected local file opening/queue, bounded standalone-file references and single-instance focus/handoff. Native file dialogs/IPC require real desktop verification.
+- Telegram explicit saved sources, bounded incremental pagination, account-bound encrypted metadata catalog, valid cache reuse, exact-message resolve/download on Play, cancellation. Synthetic protocol tests only; no real account login, no streaming. TDLib encrypted message DB enabled as required for search.
+- Expanded MPRIS property projection for rate, volume, repeat, shuffle, unique TrackID and seek checks. Pure tests; real D-Bus still blocked by sandbox socket access.
+- Next: performance/stability hardening, safe state recovery and library caching, then evaluate feasible genuinely gapless pipeline. Do not overclaim Spotify equivalence or physical audio; retain local-only philosophy.

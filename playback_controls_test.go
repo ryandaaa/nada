@@ -123,7 +123,7 @@ func TestPlaybackControlsScreens(t *testing.T) {
 		a.ReplayGainMode = "Track"
 		a.nav("Settings")
 		tt := ui.NewTester(a.view, 1520, 960)
-		tt.Scroll(1100, 650, 0, 520)
+		click19(t, tt, "Settings Playback")
 		tt.Advance(time.Second)
 		if _, ok := tt.Find("Stereo pan slider"); !ok {
 			t.Fatal("playback controls not rendered", tt.Texts())

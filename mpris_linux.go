@@ -1,11 +1,16 @@
 package main
 
 import (
+	"crypto/sha256"
+	"fmt"
+	"math"
+	"slices"
+	"time"
+
 	"github.com/egoist/mygo"
 	"github.com/godbus/dbus/v5"
 	"github.com/godbus/dbus/v5/introspect"
 	"github.com/godbus/dbus/v5/prop"
-	"time"
 )
 
 const rootIF = "org.mpris.MediaPlayer2"
@@ -33,15 +38,120 @@ func (r remote) Pause() *dbus.Error {
 	})
 }
 func (r remote) Stop() *dbus.Error { return r.do(func() { r.a.close(); r.a.Position = 0; r.a.save() }) }
+func safeMicros(us int64) time.Duration {
+	bound := int64(math.MaxInt64 / int64(time.Microsecond))
+	return time.Duration(max(-bound, min(bound, us))) * time.Microsecond
+}
 func (r remote) SeekOffset(us int64) *dbus.Error {
 	return r.do(func() {
-		r.a.seekBy(time.Duration(us) * time.Microsecond)
+		pos := r.a.Position
+		if r.a.player != nil {
+			pos = r.a.player.Position()
+		}
+		pos = max(0, pos)
+		delta := safeMicros(us)
+		if delta > 0 && pos > time.Duration(math.MaxInt64)-delta {
+			r.a.seekTo(time.Duration(math.MaxInt64))
+		} else {
+			r.a.seekTo(max(0, pos+delta))
+		}
 	})
+}
+func (r remote) SetPosition(id dbus.ObjectPath, us int64) *dbus.Error {
+	return r.do(func() {
+		if id == mprisTrackID(r.a.Last) && us >= 0 {
+			r.a.seekTo(safeMicros(us))
+		}
+	})
+}
+func mprisTrackID(k string) dbus.ObjectPath {
+	if k == "" {
+		return dbus.ObjectPath("/org/mpris/MediaPlayer2/TrackList/NoTrack")
+	}
+	sum := sha256.Sum256([]byte(k))
+	return dbus.ObjectPath(fmt.Sprintf("/org/mpris/MediaPlayer2/track/t%x", sum[:16]))
+}
+func loopStatus(mode string) string {
+	switch mode {
+	case repeatOne:
+		return "Track"
+	case repeatAll:
+		return "Playlist"
+	default:
+		return "None"
+	}
+}
+func modeFromLoop(v string) (string, bool) {
+	switch v {
+	case "None":
+		return repeatOff, true
+	case "Track":
+		return repeatOne, true
+	case "Playlist":
+		return repeatAll, true
+	}
+	return "", false
+}
+
+type mediaCapabilities struct{ play, pause, seek, next, previous bool }
+
+func (a *app) mediaCaps() mediaCapabilities {
+	t, known := a.songs[a.Last]
+	caps := mediaCapabilities{play: known || len(a.paths) > 0, pause: a.player != nil, seek: known && t.Length > 0}
+	if a.player != nil {
+		caps.seek = a.player.Duration() > 0
+	}
+	order := a.queueOrder()
+	i := slices.Index(order, a.Last)
+	if !a.queueEmpty {
+		for _, key := range order[i+1:] {
+			if a.queueTrackAvailable(key) {
+				caps.next = true
+				break
+			}
+		}
+		if !caps.next && a.repeatMode() == repeatAll {
+			caps.next = slices.ContainsFunc(order, a.queueTrackAvailable)
+		}
+		if len(order) == 0 && len(a.paths) > 0 {
+			caps.next = true
+		}
+	}
+	pos := a.Position
+	if a.player != nil {
+		pos = a.player.Position()
+	}
+	caps.previous = known && pos > 3*time.Second
+	if !caps.previous && i > 0 {
+		caps.previous = slices.ContainsFunc(order[:i], a.queueTrackAvailable)
+	}
+	if !caps.previous && !a.queueEmpty && a.repeatMode() == repeatAll {
+		caps.previous = slices.ContainsFunc(order, a.queueTrackAvailable)
+	}
+	return caps
 }
 
 type rootRemote struct{ a *app }
 
-func (r rootRemote) Raise() *dbus.Error { r.a.win.Show(); r.a.win.Focus(); return nil }
+func (r rootRemote) Raise() *dbus.Error {
+	return remote{r.a}.do(func() {
+		if r.a.win != nil {
+			r.a.win.Show()
+			r.a.win.Focus()
+		}
+	})
+}
+
+// DBus property callbacks run with the property mutex held. Enqueue native
+// UI work without waiting for the main thread or touching mutable app state.
+func mediaChange(queue chan func(), fn func()) *dbus.Error {
+	select {
+	case queue <- fn:
+		return nil
+	default:
+		return dbus.MakeFailedError(fmt.Errorf("Nada is handling media controls; retry"))
+	}
+}
 func (a *app) connectMedia() {
 	conn, e := dbus.ConnectSessionBus()
 	if e != nil {
@@ -62,46 +172,68 @@ func (a *app) connectMedia() {
 			methods[i].Name = "Seek"
 		}
 	}
-	rateChanges := make(chan float64, 1)
+	changes := make(chan func(), 32)
 	props, e := prop.Export(conn, obj, prop.Map{
-		rootIF: {"Identity": {Value: "Nada"}, "CanQuit": {Value: false}, "CanRaise": {Value: true}, "HasTrackList": {Value: false}, "SupportedUriSchemes": {Value: []string{"file"}}, "SupportedMimeTypes": {Value: []string{"audio/mpeg", "audio/flac", "audio/ogg", "audio/wav"}}},
-		playerIF: {"CanPlay": {Value: true}, "CanPause": {Value: true}, "CanControl": {Value: true}, "CanSeek": {Value: true}, "CanGoNext": {Value: true}, "CanGoPrevious": {Value: true}, "Rate": {Value: a.playbackSettings.rate(), Writable: true, Emit: prop.EmitTrue, Callback: func(ch *prop.Change) *dbus.Error {
-			v, ok := ch.Value.(float64)
-			if !ok || !validPlaybackRate(v) {
-				return prop.ErrInvalidArg
-			}
-			// The DBus property lock is held here. Never wait for the UI thread.
-			select {
-			case rateChanges <- v:
-			default:
-				select {
-				case <-rateChanges:
-				default:
+		rootIF: {"Identity": {Value: "Nada"}, "CanQuit": {Value: false}, "CanRaise": {Value: true}, "HasTrackList": {Value: false}, "SupportedUriSchemes": {Value: []string{}}, "SupportedMimeTypes": {Value: []string{"audio/mpeg", "audio/flac", "audio/ogg", "audio/wav"}}},
+		playerIF: {
+			"CanPlay": {Value: false, Emit: prop.EmitTrue}, "CanPause": {Value: false, Emit: prop.EmitTrue}, "CanControl": {Value: true}, "CanSeek": {Value: false, Emit: prop.EmitTrue}, "CanGoNext": {Value: false, Emit: prop.EmitTrue}, "CanGoPrevious": {Value: false, Emit: prop.EmitTrue},
+			"Rate": {Value: a.playbackSettings.rate(), Writable: true, Emit: prop.EmitTrue, Callback: func(ch *prop.Change) *dbus.Error {
+				v, ok := ch.Value.(float64)
+				if !ok || !validPlaybackRate(v) {
+					return prop.ErrInvalidArg
 				}
-				select {
-				case rateChanges <- v:
-				default:
+				return mediaChange(changes, func() { a.setPlaybackRate(v) })
+			}},
+			"LoopStatus": {Value: loopStatus(a.repeatMode()), Writable: true, Emit: prop.EmitTrue, Callback: func(ch *prop.Change) *dbus.Error {
+				v, ok := ch.Value.(string)
+				mode, valid := modeFromLoop(v)
+				if !ok || !valid {
+					return prop.ErrInvalidArg
 				}
-			}
-			return nil
-		}}, "MinimumRate": {Value: playbackMinRate}, "MaximumRate": {Value: playbackMaxRate}, "Position": {Value: int64(0)}, "Metadata": {Value: map[string]dbus.Variant{}, Emit: prop.EmitTrue}, "PlaybackStatus": {Value: "Stopped", Emit: prop.EmitTrue}},
+				return mediaChange(changes, func() {
+					a.cancelCrossfade()
+					a.setRepeatMode(mode)
+					if a.player != nil {
+						a.player.SetLoop(a.repeatMode() == repeatOne && !a.sleepAtEnd)
+					}
+					a.save()
+					a.crossfadeWatch()
+					a.refresh()
+				})
+			}},
+			"Shuffle": {Value: a.Shuffle, Writable: true, Emit: prop.EmitTrue, Callback: func(ch *prop.Change) *dbus.Error {
+				v, ok := ch.Value.(bool)
+				if !ok {
+					return prop.ErrInvalidArg
+				}
+				return mediaChange(changes, func() { a.cancelCrossfade(); a.setShuffle(v); a.save(); a.crossfadeWatch(); a.refresh() })
+			}},
+			"Volume": {Value: a.Volume, Writable: true, Emit: prop.EmitTrue, Callback: func(ch *prop.Change) *dbus.Error {
+				v, ok := ch.Value.(float64)
+				if !ok || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > 1 {
+					return prop.ErrInvalidArg
+				}
+				return mediaChange(changes, func() { a.changeVolume(v); a.refresh() })
+			}},
+			"MinimumRate": {Value: playbackMinRate}, "MaximumRate": {Value: playbackMaxRate}, "Position": {Value: int64(0)}, "Metadata": {Value: map[string]dbus.Variant{}, Emit: prop.EmitTrue}, "PlaybackStatus": {Value: "Stopped", Emit: prop.EmitTrue},
+		},
 	})
 	if e != nil {
 		conn.Close()
 		return
 	}
 	go func() {
-		for v := range rateChanges {
-			mygo.RunOnMain(func() { a.setPlaybackRate(v) })
+		for fn := range changes {
+			mygo.RunOnMain(fn)
 		}
 	}()
-	conn.Export(introspect.NewIntrospectable(&introspect.Node{Interfaces: []introspect.Interface{
-		{Name: rootIF, Methods: introspect.Methods(root), Properties: props.Introspection(rootIF)},
-		{Name: playerIF, Methods: methods, Properties: props.Introspection(playerIF)}, prop.IntrospectData,
-	}}), obj, "org.freedesktop.DBus.Introspectable")
-	last, status := "", ""
+	conn.Export(introspect.NewIntrospectable(&introspect.Node{Interfaces: []introspect.Interface{{Name: rootIF, Methods: introspect.Methods(root), Properties: props.Introspection(rootIF)}, {Name: playerIF, Methods: methods, Properties: props.Introspection(playerIF)}, prop.IntrospectData}}), obj, "org.freedesktop.DBus.Introspectable")
+	var last, status, lastLoop string
 	var lastTrack track
 	lastRate := a.playbackSettings.rate()
+	lastVolume := a.Volume
+	lastShuffle := a.Shuffle
+	lastCaps := mediaCapabilities{}
 	a.publish = func() {
 		st := "Stopped"
 		var us int64
@@ -120,13 +252,43 @@ func (a *app) connectMedia() {
 			props.SetMust(playerIF, "Rate", rate)
 			lastRate = rate
 		}
-		if t, ok := a.songs[a.Last]; ok && (last != a.Last || lastTrack != t) {
-			last = a.Last
-			lastTrack = t
-			props.SetMust(playerIF, "Metadata", map[string]dbus.Variant{
-				"mpris:trackid": dbus.MakeVariant(dbus.ObjectPath("/org/mpris/MediaPlayer2/track/current")),
-				"xesam:title":   dbus.MakeVariant(t.Title), "xesam:artist": dbus.MakeVariant([]string{t.Artist}), "xesam:album": dbus.MakeVariant(t.Album), "mpris:length": dbus.MakeVariant(t.Length.Microseconds()),
-			})
+		if v := loopStatus(a.repeatMode()); v != lastLoop {
+			props.SetMust(playerIF, "LoopStatus", v)
+			lastLoop = v
+		}
+		if a.Volume != lastVolume {
+			props.SetMust(playerIF, "Volume", a.Volume)
+			lastVolume = a.Volume
+		}
+		if a.Shuffle != lastShuffle {
+			props.SetMust(playerIF, "Shuffle", a.Shuffle)
+			lastShuffle = a.Shuffle
+		}
+		if t, ok := a.songs[a.Last]; ok {
+			if last != a.Last || lastTrack != t {
+				last = a.Last
+				lastTrack = t
+				metadata := map[string]dbus.Variant{
+					"mpris:trackid": dbus.MakeVariant(mprisTrackID(last)), "xesam:title": dbus.MakeVariant(t.Title), "xesam:artist": dbus.MakeVariant([]string{t.Artist}), "xesam:album": dbus.MakeVariant(t.Album), "mpris:length": dbus.MakeVariant(t.Length.Microseconds()),
+				}
+				if t.AlbumArtist != "" {
+					metadata["xesam:albumArtist"] = dbus.MakeVariant([]string{t.AlbumArtist})
+				}
+				props.SetMust(playerIF, "Metadata", metadata)
+			}
+		} else if last != "" {
+			last = ""
+			lastTrack = track{}
+			props.SetMust(playerIF, "Metadata", map[string]dbus.Variant{})
+		}
+		caps := a.mediaCaps()
+		if caps != lastCaps {
+			props.SetMust(playerIF, "CanPlay", caps.play)
+			props.SetMust(playerIF, "CanPause", caps.pause)
+			props.SetMust(playerIF, "CanSeek", caps.seek)
+			props.SetMust(playerIF, "CanGoNext", caps.next)
+			props.SetMust(playerIF, "CanGoPrevious", caps.previous)
+			lastCaps = caps
 		}
 		props.SetMust(playerIF, "Position", us)
 	}

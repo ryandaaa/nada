@@ -365,7 +365,7 @@ func (a *app) collectionArtwork(g *musicCollection, allowLoad bool) ui.ImageSour
 		return fallback
 	}
 	path := k
-	if v := a.tg.cache[k]; v != "" {
+	if v := a.cachedTrackPath(k); v != "" {
 		path = v
 	}
 	override, dir := a.MetadataOverrides[k], a.dir

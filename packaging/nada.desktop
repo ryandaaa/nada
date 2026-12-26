@@ -2,7 +2,8 @@
 Type=Application
 Name=Nada
 Comment=Listen to your music library
-Exec=/usr/bin/nada
+Exec=/usr/bin/nada %F
 Icon=nada
 Terminal=false
+MimeType=audio/mpeg;audio/flac;audio/ogg;audio/x-wav;audio/wav;
 Categories=AudioVideo;Audio;Player;

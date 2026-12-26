@@ -191,7 +191,7 @@ func (a *app) inspectTrack(k string) {
 			a.detailArt = a.artwork
 		} else {
 			path := k
-			if cached := a.tg.cache[k]; cached != "" {
+			if cached := a.cachedTrackPath(k); cached != "" {
 				path = cached
 			}
 			if !strings.HasPrefix(path, "tg:") {

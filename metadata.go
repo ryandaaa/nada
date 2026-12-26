@@ -119,7 +119,7 @@ func (a *app) openMetadata(k string) {
 			d.preview = a.detailArt
 		}
 		if d.preview == nil {
-			path := a.tg.cache[k]
+			path := a.cachedTrackPath(k)
 			if path == "" {
 				path = k
 			}
@@ -379,7 +379,7 @@ func (a *app) refreshMetadataArt(k string) {
 		a.detailArt = nil
 	}
 	if a.Last == k {
-		path := a.tg.cache[k]
+		path := a.cachedTrackPath(k)
 		if path == "" {
 			path = k
 		}

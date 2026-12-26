@@ -22,6 +22,7 @@ type tdClient struct {
 }
 type object = map[string]any
 type tgState struct {
+	telegramSyncState
 	client                         *tdClient
 	state, input, chat, note, want string
 	files                          map[string]int
@@ -47,26 +48,15 @@ type tdEvent struct {
 	Authorization struct {
 		Type string `json:"@type"`
 	} `json:"authorization_state"`
-	Code  int
-	ID    int64
-	Local struct {
-		Path     string
-		Complete bool `json:"is_downloading_completed"`
-	}
-	Messages []struct {
-		ID      int64
-		Content struct {
-			Audio struct {
-				Title, Performer string
-				Duration         int
-				FileName         string `json:"file_name"`
-				Audio            struct {
-					ID   int
-					Size int64
-				}
-			}
-		}
-	}
+	Code     int
+	ID       int64
+	Title    string
+	ChatID   int64 `json:"chat_id"`
+	Size     int64
+	Local    tdSyncLocal
+	Content  tdSyncContent
+	Messages []tdSyncMessage
+	NextFrom int64 `json:"next_from_message_id"`
 }
 
 func (a *app) connect() {
@@ -118,6 +108,9 @@ func (a *app) connect() {
 	}()
 }
 func (a *app) handleTD(ev tdEvent) {
+	if a.handleTelegramSync(ev) {
+		return
+	}
 	t := &a.tg
 	cl := t.client
 	switch ev.Type {
@@ -135,19 +128,16 @@ func (a *app) handleTD(ev tdEvent) {
 		switch t.state {
 		case "WaitTdlibParameters":
 			dir := filepath.Join(a.dir, "telegram")
-			cl.request("setTdlibParameters", "params", object{"api_id": t.api, "api_hash": t.hash, "database_directory": dir, "files_directory": filepath.Join(dir, "cache"), "database_encryption_key": t.key, "use_file_database": true, "use_message_database": false, "system_language_code": "en", "device_model": "Nada Desktop", "application_version": "0.3.5"})
+			cl.request("setTdlibParameters", "params", object{"api_id": t.api, "api_hash": t.hash, "database_directory": dir, "files_directory": filepath.Join(dir, "cache"), "database_encryption_key": t.key, "use_file_database": true, "use_message_database": true, "use_chat_info_database": true, "use_secret_chats": false, "system_language_code": "en", "device_model": "Nada Desktop", "application_version": "0.3.11"})
+		case "Ready":
+			a.telegramReady()
 		case "Closed":
 			a.disconnect()
 		}
-	case "user":
-		if ev.Extra == "self" {
-			cl.request("createPrivateChat", "saved", object{"user_id": ev.ID, "force": false})
-		}
-	case "chat":
-		if ev.Extra == "saved" || ev.Extra == "selected" {
-			t.search(ev.ID)
-		}
 	case "foundChatMessages", "messages":
+		if t.client != nil {
+			return
+		}
 		for _, m := range ev.Messages {
 			v := m.Content.Audio
 			if v.Audio.ID == 0 {
@@ -162,21 +152,9 @@ func (a *app) handleTD(ev tdEvent) {
 			t.tracks[k] = track{Title: name, Artist: v.Performer, Album: "Telegram", Length: time.Duration(v.Duration) * time.Second}
 		}
 		a.mergeTG()
-		t.note = fmt.Sprintf("%d audio tracks indexed this session.", len(t.tracks))
-	case "file":
-		if k := ev.Extra; t.files[k] > 0 && ev.Local.Complete && ev.Local.Path != "" {
-			t.cache[k] = ev.Local.Path
-			if k == t.want {
-				t.want = ""
-				a.msg = ""
-				a.start(k)
-			}
-		}
 	}
 }
-func (t *tgState) search(id int64) {
-	t.client.request("searchChatMessages", strconv.FormatInt(id, 10), object{"chat_id": id, "limit": 100, "filter": object{"@type": "searchMessagesFilterAudio"}})
-}
+
 func (a *app) mergeTG() {
 	a.cached = false
 	for k, v := range a.tg.tracks {
@@ -196,11 +174,16 @@ func (a *app) disconnect() {
 	if strings.HasPrefix(a.Last, "tg:") {
 		a.close()
 		a.Last = ""
+		a.Position = 0
+		a.lyrics = nil
+		a.lyricsTimed = false
+		a.tint = ui.Transparent
 		a.artwork = nil
 	}
 	a.paths = slices.DeleteFunc(a.paths, func(k string) bool {
 		if strings.HasPrefix(k, "tg:") {
 			delete(a.songs, k)
+			delete(a.metadataBase, k)
 			return true
 		}
 		return false
@@ -208,12 +191,13 @@ func (a *app) disconnect() {
 	a.tg = tgState{}
 	a.source = ""
 	a.syncShuffleOrder()
+	a.save()
 }
 func (s screen) telegram() {
 	t := &s.tg
 	c := s.c
 	s.head("Telegram")
-	s.text("Read-only access to your personal audio. Choose a source after signing in.").TextColor(s.mut)
+	ui.Text(c, "Read-only access to audio from sources you explicitly select. TDLib maintains its encrypted local message database.").Font("Onest").FontSize(13).TextColor(s.mut)
 	if t.note != "" {
 		s.text(t.note)
 	}
@@ -224,7 +208,7 @@ func (s screen) telegram() {
 	switch t.state {
 	case "WaitPhoneNumber", "WaitCode", "WaitPassword", "WaitEmailAddress", "WaitEmailCode":
 		prompt := map[string]string{"WaitPhoneNumber": "Phone with country code", "WaitCode": "Login code", "WaitPassword": "Two-step password", "WaitEmailAddress": "Email", "WaitEmailCode": "Email code"}[t.state]
-		field := ui.TextInput(c, &t.input).Font("Onest").Background(s.soft).TextColor(s.ink).Placeholder(prompt).Height(44)
+		field := ui.TextInput(c, &t.input).Font("Onest").Background(s.soft).TextColor(s.ink).Placeholder(prompt).Height(44).Radius(18).Padding(0, 14).BorderWidth(0)
 		if t.state != "WaitPhoneNumber" && t.state != "WaitEmailAddress" {
 			field.Password()
 		}
@@ -246,26 +230,27 @@ func (s screen) telegram() {
 			}
 		})
 	case "Ready":
-		s.action("Index Saved Messages", func() { t.client.request("getMe", "self", nil) })
-		ui.Row(c).Gap(12).Children(func() {
-			ui.TextInput(c, &t.chat).Font("Onest").Placeholder("Chat ID or @channel").Grow(1).Background(s.soft).TextColor(s.ink)
-			s.action("Index channel", func() {
-				name := strings.TrimSpace(t.chat)
-				if strings.HasPrefix(name, "@") {
-					t.client.request("searchPublicChat", "selected", object{"username": strings.TrimPrefix(name, "@")})
-				} else if id, e := strconv.ParseInt(name, 10, 64); e == nil {
-					t.search(id)
-				} else {
-					t.note = "Use a numeric chat ID or @channel."
-				}
+		if t.accountID != 0 {
+			ui.Row(c).Wrap().Gap(10).Children(func() { s.action("Add Saved Messages", s.telegramAddSaved) })
+			ui.Row(c).Gap(12).Children(func() {
+				ui.TextInput(c, &t.chat).Label("Telegram chat source").Font("Onest").Placeholder("Chat ID or @channel").Grow(1).Height(42).Radius(21).Padding(0, 14).BorderWidth(0).Background(s.soft).TextColor(s.ink)
+				s.action("Add source", func() { s.telegramAddSource(t.chat) })
 			})
+		}
+		s.text("Metadata refresh is manual. Indexed tracks are saved in an encrypted local catalog. Selected audio is downloaded before playback.").FontSize(12).TextColor(s.mut)
+		s.telegramSources()
+		ui.Row(c).AlignItems(ui.Center).Children(func() {
+			ui.Spacer(c)
+			s.action("Sign out", func() { s.cancelTelegramPlayback(); s.cancelTelegramSync(); t.client.request("logOut", "logout", nil) })
 		})
-		s.text("Up to 100 recent audio messages per source. Playback downloads the selected file.")
-		s.action("Sign out", func() { t.client.request("logOut", "logout", nil) })
+
 	default:
 		s.text(t.state)
 	}
 	if t.state != "Ready" {
-		s.action("Disconnect", func() { t.client.request("close", "close", nil) })
+		ui.Row(c).AlignItems(ui.Center).Children(func() {
+			ui.Spacer(c)
+			s.action("Disconnect", func() { s.cancelTelegramPlayback(); s.cancelTelegramSync(); t.client.request("close", "close", nil) })
+		})
 	}
 }

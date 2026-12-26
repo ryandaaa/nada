@@ -6,7 +6,7 @@ Native desktop player built with Go and MyGo. Onest is embedded. The sidebar wor
 
 ## Debian 13 amd64
 
-For a downloaded package, run `sudo apt install ./nada_0.3.10_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. Use Refresh after adding files.
+For a downloaded package, run `sudo apt install ./nada_0.3.11_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. Use Refresh after adding files.
 
 If building from a checkout, install Go 1.27.3 or later and run
 
@@ -20,6 +20,12 @@ go build -o nada .
 Run `sh packaging/debian.sh` on Debian to build the package in dist. The Linux desktop backend uses GTK 3. Playback uses PulseAudio or ALSA. No web engine is used for the UI.
 
 ## Listening
+
+- Categorized Settings for Appearance, Playback, Library, Privacy and Shortcuts. Native command palette can jump to Playback settings.
+- Experimental five-band equalizer (80 Hz, 250 Hz, 1 kHz, 4 kHz, 10 kHz, ±12 dB, Flat/Bass/Vocal/Treble). Actual per-stream PCM biquad filters, conservative headroom, bit-exact disabled bypass, live changes after the decoder buffer. Off by default.
+- Library backup (.nadabackup): import/export a bounded local portable document with playlists/descriptions/likes and local metadata/artwork/imported lyrics. Merge preserves existing data, matches indexed files by root-relative path, and previews the merge. Audio, Telegram data, history and absolute library root are excluded.
+- Explicit Open files, desktop Open With and single-instance handoff support. Up to 256 explicitly chosen standalone local tracks can be retained outside the watched music folder. Native desktop file dialogs and IPC still need physical verification.
+
 
 - Mature queue: repeat Off/All/One, persisted shuffle permutation without repeats within a cycle, original queue order retained on unshuffle, reorder only upcoming tracks, clear and undo without losing later additions. Off stops after the final track. Previous restarts the current track after three seconds.
 - Experimental crossfade (Off by default, 2–10 seconds) overlaps two actual streams with complementary gains and promotes the already playing next track. Only local or cached, sufficiently long tracks at 1×, repeat/shuffle/sleep off; normal transitions otherwise. Not sample-exact gapless.
@@ -51,8 +57,8 @@ Run `sh packaging/debian.sh` on Debian to build the package in dist. The Linux d
 - Click + beside Playlists to create a list. Use + on a row to choose playlists, then Done to apply. Ctrl and Shift select multiple songs. Open the floating overflow menu at the pointer for queue actions. Minus removes a reference from the list or queue and leaves the file in place.
 - Playlist cover and name scroll away, while search and sortable column headers pin to the top. Rename from the pencil next to the title. Use Cover on a playlist to select a PNG or JPEG. Drag the cover to reposition it. Keep the image at its original path.
 - Click the artwork or expand control for immersive playback. Matching local files such as Track.flac and Track.lrc enable timed text. Click a line to seek.
-- Favorites, playlists, queue, theme, volume and playback position are local. On Linux this state is stored in the Nada directory under XDG_CONFIG_HOME or ~/.config. Keep one instance open at a time.
-- Linux exposes basic transport and track metadata on org.mpris.MediaPlayer2.Nada when a session bus is available.
+- Favorites, playlists, queue, theme, volume and playback position are local. On Linux this state is stored in the Nada directory under XDG_CONFIG_HOME or ~/.config. The desktop single-instance lock forwards later launches to the running window where supported.
+- Linux exposes transport, track metadata, seek/rate, repeat/shuffle, volume and capability properties on org.mpris.MediaPlayer2.Nada when a session bus is available. A real desktop D-Bus session remains unverified in the sandbox.
 
 ## Optional Telegram source
 
@@ -67,7 +73,7 @@ This is experimental. Local playback requires no Telegram account. The connector
 
 Keep the key and API credentials in your local password manager. Never put them in source control. TDLib uses the key for its database. Downloaded media and Nada state are ordinary files. Signing out is not a secure wipe. Session data and cache live under the Nada config directory in telegram/.
 
-Open Library → Manage Telegram → Connect Telegram, authenticate, then select Saved Messages or enter an accessible chat ID or @channel. Nada requests up to 100 recent audio messages per selected source. It does not upload tracks, send messages, delete messages or send read acknowledgements. Telegram may still update account presence. Choose Library → source dropdown → Telegram to see results. Playback waits for a full download into the TDLib cache. Reconnect and index the same sources after restarting. There is no live sync, pagination, general document indexing, automatic deduplication across providers or cache quota UI in this version. Live login and downloads have not been verified. Use Sign out before switching accounts.
+Open Library → Manage Telegram → Connect Telegram, authenticate, and explicitly add Saved Messages, a numeric chat ID or an @channel. Nada stores selected source IDs and metadata in an account-bound encrypted local catalog, using a key derived from the configured NADA_DB_KEY. TDLib's own encrypted message database must be enabled for audio search; only user-selected sources are indexed by Nada. Refresh all or a source manually to fetch newer audio metadata; Load older continues bounded pagination (up to five 100-message pages per operation, sixteen sources and 20,000 catalog records). No automatic account-wide chat discovery or background source scraping. Previously indexed metadata is restored after the same account reconnects. For playback, Nada resolves the exact indexed chat/message and downloads the entire selected file via TDLib; valid cached files are reused, with containment/size/mtime validation. This is not progressive streaming. No external URL audio playback, upload, remote deletion or read acknowledgement. Live login, pagination and download against a real Telegram account have not been verified; synthetic protocol fixtures cover the implementation. Nada's ordinary local settings/listening history are not part of the encrypted Telegram catalog. Sign out before changing accounts.
 
 ## Verification
 

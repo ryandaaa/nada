@@ -226,7 +226,7 @@ func TestCrossfadeScreens(t *testing.T) {
 		a.CrossfadeSeconds = 4
 		a.nav("Settings")
 		tt := ui.NewTester(a.view, 1520, 960)
-		tt.Scroll(1100, 650, 0, 650)
+		click19(t, tt, "Settings Playback")
 		tt.Advance(time.Second)
 		if _, ok := tt.Find("4 sec"); !ok {
 			t.Fatal("crossfade settings not visible", tt.Texts())

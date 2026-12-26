@@ -31,6 +31,7 @@ type playlist struct {
 	Offset      float64
 }
 type settings struct {
+	equalizerSettings
 	crossfadeSettings
 	RepeatMode   string
 	ShuffleOrder []string
@@ -44,6 +45,7 @@ type settings struct {
 	LyricImports                map[string]string
 	LyricOffsets                map[string]int
 	QueueCleared                bool
+	LooseFiles                  []string
 	Zoom                        float32
 	PanelWidth                  float32
 	LastList                    string
@@ -60,6 +62,7 @@ type settings struct {
 	Position                    time.Duration
 }
 type app struct {
+	audioEQ *equalizerControl
 	crossfadeState
 	queueEpoch uint64
 	uiState
@@ -88,6 +91,10 @@ type app struct {
 	images                             map[string]ui.ImageSource
 	generation                         int
 	watcher                            *libraryWatcher
+	explicitTracks                     map[string]track
+	openingFiles                       bool
+	pendingOpen                        []string
+	pendingOpenPlay                    bool
 	scanning                           bool
 }
 
@@ -223,6 +230,7 @@ func (a *app) applyWatchResult(result libraryWatchResult) {
 	a.invalidateWaveformTracks(result.updated, result.removed)
 	a.paths = result.paths
 	a.songs = result.songs
+	a.mergeExplicitFiles()
 	a.applyMetadataOverrides()
 	a.mergeTG()
 	if _, ok := a.songs[a.Last]; !ok && !strings.HasPrefix(a.Last, "tg:") {
@@ -235,7 +243,7 @@ func (a *app) applyWatchResult(result libraryWatchResult) {
 	}
 	if a.Last != "" && a.player == nil {
 		path := a.Last
-		if cached := a.tg.cache[a.Last]; cached != "" {
+		if cached := a.cachedTrackPath(a.Last); cached != "" {
 			path = cached
 		}
 		a.loadArt(path)
@@ -349,6 +357,7 @@ func uniqueFront(k string, keys []string) []string {
 	return append([]string{k}, slices.DeleteFunc(keys, func(v string) bool { return v == k })...)
 }
 func (a *app) close() {
+	a.cancelTelegramPlayback()
 	a.cancelCrossfade()
 	a.stopCrossfadeWatch()
 	if a.player != nil {
@@ -362,34 +371,24 @@ func (a *app) start(k string) {
 	if _, ok := a.songs[k]; !ok {
 		return
 	}
+	a.cancelTelegramPlayback()
 	path := k
-	a.tg.want = ""
-	if id := a.tg.files[k]; id != 0 {
-		path = a.tg.cache[k]
-		if _, err := os.Stat(path); err != nil {
-			if a.tg.client == nil {
-				a.msg = "Reconnect Telegram to play this track."
-				return
-			}
-			a.tg.want = k
-			a.msg = "Downloading from Telegram…"
-			a.tg.client.request("downloadFile", k, object{"file_id": id, "priority": 16, "synchronous": true})
+	if strings.HasPrefix(k, "tg:") {
+		var ready bool
+		path, ready = a.telegramPlaybackPath(k)
+		if !ready {
 			return
 		}
 	}
-	f, e := os.Open(path)
+
+	p, e := openEQPlayer(path, a.equalizerControl())
 	if e != nil {
-		a.msg = e.Error()
-		return
-	}
-	p, e := audio.OpenStream(f)
-	if e != nil {
-		f.Close()
 		a.msg = fmt.Sprintf("Could not play %s: %v", filepath.Base(k), e)
 		return
 	}
+
 	a.close()
-	p.SetVolume(effectiveVolume(a.Volume, a.ReplayGainMode, a.songs[k].Gain)).SetLoop(a.repeatMode() == repeatOne && !a.sleepAtEnd)
+	p.SetVolume(a.playVolume(k)).SetLoop(a.repeatMode() == repeatOne && !a.sleepAtEnd)
 	a.applyPlaybackControls(p)
 	a.adoptPlayer(k, path, p)
 	p.Play()
@@ -474,9 +473,11 @@ func (a *app) changeRepeat() {
 func (a *app) toggle() {
 	a.cancelCrossfade()
 	if a.tg.want != "" {
-		a.tg.want = ""
+		a.cancelTelegramPlayback()
 		a.msg = ""
-		return
+		if a.player == nil || !a.player.Playing() {
+			return
+		}
 	}
 	if a.player == nil {
 		if _, ok := a.songs[a.Last]; ok {

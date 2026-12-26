@@ -56,7 +56,7 @@ func (a *app) waveformFile(key string) waveformKey {
 	}
 	path := key
 	if strings.HasPrefix(key, "tg:") {
-		path = a.tg.cache[key]
+		path = a.cachedTrackPath(key)
 	}
 	return waveformKey{track: key, path: path}
 }

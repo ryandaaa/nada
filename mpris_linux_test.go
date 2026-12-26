@@ -28,3 +28,32 @@ func TestMPRIS(t *testing.T) {
 		t.Fatal(v, e)
 	}
 }
+func TestMPRISProjection23(t *testing.T) {
+	a := fixture(1)
+	a.Last = "one"
+	a.resetQueue(a.paths, a.Last)
+	if !mprisTrackID("one").IsValid() || mprisTrackID("one") == mprisTrackID("two") {
+		t.Fatal("track id")
+	}
+	caps := a.mediaCaps()
+	if !caps.play || !caps.seek || !caps.next || caps.previous {
+		t.Fatal(caps)
+	}
+	a.Last = "three"
+	caps = a.mediaCaps()
+	if caps.next || !caps.previous {
+		t.Fatal(caps)
+	}
+	a.setRepeatMode(repeatAll)
+	if !a.mediaCaps().next || loopStatus(a.repeatMode()) != "Playlist" {
+		t.Fatal("repeat all")
+	}
+	for k, v := range map[string]string{"None": repeatOff, "Track": repeatOne, "Playlist": repeatAll} {
+		if got, ok := modeFromLoop(k); !ok || got != v {
+			t.Fatal(k, got)
+		}
+	}
+	if _, ok := modeFromLoop("junk"); ok {
+		t.Fatal("invalid status")
+	}
+}
