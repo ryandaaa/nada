@@ -41,7 +41,7 @@ func TestGridAndHeader(t *testing.T) {
 						if !ok || box.W > 361*zoom || box.W < 80 {
 							t.Fatalf("%d %.2f %v %q %d %#v", width, zoom, slim, panel, n, box)
 						}
-						pos, ok := tt.Find("Play one")
+						pos, ok := tt.Find("Details one")
 						if !ok {
 							t.Fatalf("no song %d %.2f %d", width, zoom, n)
 						}
@@ -143,10 +143,10 @@ func TestSelectionUI(t *testing.T) {
 	a := fixture(1)
 	a.nav("Library")
 	tt := ui.NewTester(a.view, 1220, 800)
-	if err := tt.ClickWith(ui.Ctrl, "Play one"); err != nil {
+	if err := tt.ClickWith(ui.Ctrl, "Details one"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ClickWith(ui.Shift, "Play three"); err != nil {
+	if err := tt.ClickWith(ui.Shift, "Details three"); err != nil {
 		t.Fatal(err)
 	}
 	if len(a.selected) != 3 {
@@ -162,10 +162,10 @@ func TestPanelEvents(t *testing.T) {
 	if a.current() == nil {
 		t.Fatal("playlist")
 	}
-	if err := tt.Click("Play one"); err != nil {
+	if err := tt.Click("Details one"); err != nil {
 		t.Fatal(err)
 	}
-	if a.panel != "Now playing" {
+	if a.panel != "Track details" {
 		t.Fatal(a.panel)
 	}
 	tt.Advance(time.Second)
@@ -220,7 +220,7 @@ func TestPlaybackCard(t *testing.T) {
 		right, exists := tt.Find("Right surface")
 		toggle, _ := tt.Find("Sidebar")
 		home, _ := tt.Find("Home")
-		if !exists || right.X-main.X-main.W != 6 || 1520-right.X-right.W != 6 || bar.Y-right.Y-right.H != 6 || toggle.Y+toggle.H/2 != 32.5 || home.Y != 69 {
+		if !exists || right.X-main.X-main.W != 6 || 1520-right.X-right.W != 6 || bar.Y-right.Y-right.H != 6 || toggle.Y+toggle.H/2 != 22.5 || home.Y != 59 {
 			t.Fatalf("right %v main %v toggle %v home %v", right, main, toggle, home)
 		}
 		if !ok || !found || bar.X != 0 || bar.W != 1520 || bar.Y+bar.H != 960 || bar.Y-main.Y-main.H != 6 {

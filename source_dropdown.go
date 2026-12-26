@@ -12,17 +12,17 @@ func sourceLabel(v string) string {
 func (s screen) sourceDropdown() {
 	c := s.c
 	sel := ui.SelectBaseOpen(c.Key("library-source"), &s.source, &s.sourceOpen)
-	trigger := sel.Trigger.Height(42).Gap(2).AlignItems(ui.Center).Label("Music source").Cursor(ui.CursorPointer)
+	trigger := sel.Trigger.Height(38).Gap(2).AlignItems(ui.Center).Label("Music source").Cursor(ui.CursorPointer)
 	bg := s.soft
 	if trigger.Hovered() || sel.Open() {
 		bg = s.soft.Mix(s.ink, .07)
 	}
 	trigger.Children(func() {
-		ui.Row(c).Height(42).Width(116).Padding(0, 16).Radius(21, 6, 6, 21).AlignItems(ui.Center).Background(bg).Children(func() {
+		ui.Row(c).Height(38).Padding(0, 13).Radius(19, 5, 5, 19).AlignItems(ui.Center).Background(bg).Children(func() {
 			s.text(sourceLabel(s.source)).FontSize(13)
 		})
-		ui.Row(c).Size(42, 42).Radius(6, 21, 21, 6).Center().Background(bg).Children(func() {
-			ui.Icon(c, symbols["Chevron"]).Size(17, 17).TextColor(s.ink)
+		ui.Row(c).Size(32, 38).Radius(5, 19, 19, 5).Center().Background(bg).Children(func() {
+			ui.Icon(c, symbols["Chevron"]).Size(15, 15).TextColor(s.ink)
 		})
 	})
 	sel.Popup(func(panel ui.Element) {

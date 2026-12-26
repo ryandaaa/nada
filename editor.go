@@ -38,7 +38,7 @@ func (s screen) choose(i int, k string) {
 	if s.mods&(ui.Ctrl|ui.Shift|ui.Cmd) == 0 {
 		s.selected = nil
 		s.anchor = i
-		s.play(k)
+		s.inspectTrack(k)
 		return
 	}
 	if s.selected == nil {
@@ -66,6 +66,7 @@ func (s screen) rowActions(k string) {
 					s.save()
 				}
 			})
+			s.trackMenu(k)
 			return
 		}
 		s.button("Remove", "", false, func() {
@@ -75,38 +76,72 @@ func (s screen) rowActions(k string) {
 		})
 	}
 	s.button("Add", "", false, func() { s.openPicker(k) })
-	s.button("More", "", s.pick == k, func() {
-		if s.pick == k {
-			s.pick = ""
-		} else {
-			s.pick = k
+	s.trackMenu(k)
+}
+
+func (s screen) playNext(k string) {
+	if k != s.Last {
+		s.Queue = slices.DeleteFunc(s.Queue, func(v string) bool { return v == k })
+		s.Queue = slices.Insert(s.Queue, slices.Index(s.Queue, s.Last)+1, k)
+		s.queueEmpty = false
+		s.save()
+		s.notify("Playing next")
+	}
+}
+func (s screen) appendQueue(k string) {
+	if !slices.Contains(s.Queue, k) {
+		s.Queue = append(s.Queue, k)
+		s.queueEmpty = false
+		s.save()
+		s.notify("Added to queue")
+	}
+}
+func (s screen) trackMenu(k string) {
+	c := s.c
+	open := s.pick == k
+	was := open
+	m := ui.MenuBase(c.Key("track-menu:"+k), &open)
+	b := m.Trigger.Size(34, 38).Center().Radius(8).Label("More " + s.songs[k].Title).Tooltip("More").Cursor(ui.CursorPointer)
+	if b.Hovered() || m.Open() {
+		b.Background(s.sel)
+	}
+	if m.Open() && !was {
+		x, y, over := b.PointerPosition()
+		if !over {
+			x, y = 17, 38
+		}
+		s.menuX, s.menuY = x, y
+		s.pick = k
+	}
+	var anchor ui.Element
+	b.Children(func() {
+		ui.Icon(c, symbols["More"]).Size(17, 17).TextColor(s.ink)
+		anchor = ui.Row(c.Key("menu-point")).Absolute().Left(s.menuX).Top(s.menuY).Size(0, 0)
+	})
+	m.Popup(func(panel ui.Element) {
+		panel.AttachTo(anchor, ui.AnchorTopStart, ui.AnchorTopStart).Width(180).Padding(5).Radius(12).Gap(2).Background(s.paper.Mix(s.soft, .7)).Border(1, s.soft.Mix(s.mut, .18)).Shadow(0, 4, 14, 0, ui.RGBA(0, 0, 0, .19))
+		for _, item := range []struct {
+			label string
+			run   func()
+		}{
+			{"Play next", func() { s.playNext(k) }},
+			{"Add to queue", func() { s.appendQueue(k) }},
+		} {
+			row := m.Item().Height(37).Padding(0, 12).Radius(8).Label(item.label).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+			if row.Highlighted() {
+				row.Background(s.paper)
+			}
+			row.Children(func() { s.text(item.label).FontSize(13) })
+			if row.Clicked() {
+				item.run()
+			}
 		}
 	})
+	if !open && s.pick == k {
+		s.pick = ""
+	}
 }
-func (s screen) queueActions(k string) {
-	ui.Row(s.c).AlignItems(ui.Center).Gap(6).Padding(4, 12).Children(func() {
-		s.action("Play next", func() {
-			if k != s.Last {
-				s.Queue = slices.DeleteFunc(s.Queue, func(v string) bool { return v == k })
-				s.Queue = slices.Insert(s.Queue, slices.Index(s.Queue, s.Last)+1, k)
-				s.queueEmpty = false
-				s.save()
-				s.notify("Playing next")
-			}
-			s.pick = ""
-		})
-		s.action("Add to queue", func() {
-			if !slices.Contains(s.Queue, k) {
-				s.Queue = append(s.Queue, k)
-				s.queueEmpty = false
-				s.save()
-				s.notify("Added to queue")
-			}
-			s.pick = ""
-		})
-		s.button("Close", "", false, func() { s.pick = "" })
-	})
-}
+
 func (s screen) chooseCover(p *playlist) {
 	files, e := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Choose playlist cover"})
 	if e != nil {
@@ -198,173 +233,209 @@ func (s screen) largeIcon(name string, size float32, active bool, fn func()) {
 func (s screen) playlistPage() {
 	p := s.current()
 	c := s.c
-	s.banner(p)
-	small := s.contentW < 760
 	empty := len(p.Songs) == 0
 	adding := s.adding || empty
-	ui.Column(c).Grow(1).Basis(0).Gap(12).Padding(18, 26, 6).Children(func() {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			if s.editing {
-				ui.TextInput(c, &s.nameEdit).Grow(1).Font("Onest Bold").FontSize(26).Height(48).TextColor(s.ink).Background(s.soft).AutoFocus().OnSubmit(func() { s.rename(p) })
-				s.action("Save", func() { s.rename(p) })
-			} else {
-				ui.Column(c).Grow(1).Basis(0).Children(func() {
-					s.text(p.Name).Font("Onest Bold").FontSize(38).Cursor(ui.CursorPointer).Label("Rename playlist").OnClick(func() { s.nameEdit = p.Name; s.editing = true })
+	ids := s.visible()
+	// One virtualized scroll viewport: the cover/title are ordinary rows;
+	// the search and sort headers pin only when they reach the top.
+	s.list.Header = func(i int) bool { return i == 1 }
+	n := 2 + len(ids)
+	if len(ids) == 0 {
+		n++
+	}
+	ui.List(c.Key("playlist-scroll"), &s.list, n, func(i int) {
+		switch i {
+		case 0:
+			ui.Column(c).Label("Playlist heading").Children(func() {
+				s.banner(p)
+				ui.Column(c).Gap(12).Padding(18, 26, 10).Children(func() {
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Column(c).Grow(1).Basis(0).Gap(5).Children(func() {
+							ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+								if s.editing {
+									ui.TextInput(c.Key("playlist-name"), &s.nameEdit).Label("Playlist name").Grow(1).Font("Onest Bold").FontSize(30).Height(48).TextColor(s.ink).Background(s.soft).AutoFocus().OnSubmit(func() { s.rename(p) })
+									s.button("Check", "", false, func() { s.rename(p) })
+									s.button("Close", "", false, func() { s.editing = false; s.msg = "" })
+								} else {
+									s.text(p.Name).Font("Onest Bold").FontSize(38).Shrink(1)
+									s.button("Pencil", "", false, func() { s.nameEdit = p.Name; s.editing = true })
+								}
+							})
+							if !empty {
+								var d time.Duration
+								for _, k := range p.Songs {
+									d += s.songs[k].Length
+								}
+								ui.Row(c).Gap(14).Wrap().Children(func() {
+									meta := fmt.Sprintf("%d tracks", len(p.Songs))
+									if len(p.Songs) == 1 {
+										meta = "1 track"
+									}
+									s.text(meta).TextColor(s.mut)
+									if d > 0 {
+										s.text(clock(d)).TextColor(s.mut)
+									}
+									if desc := s.Descriptions[p.Name]; desc != "" {
+										s.text(desc).TextColor(s.mut)
+									}
+								})
+							}
+						})
+						if s.cover(p.Cover) == nil {
+							s.action("Add cover", func() { s.chooseCover(p) })
+						}
+						s.button("Theme", "", false, func() { s.Dark = !s.Dark; s.ThemeMode = ""; s.save() })
+						s.playlistMenu(p)
+					})
+					if s.msg != "" {
+						s.text(s.msg).TextColor(s.mut)
+					}
+					if s.removing {
+						ui.Row(c).Gap(10).Children(func() {
+							s.action("Cancel", func() { s.removing = false })
+							s.option("Delete playlist", true, func() {
+								delete(s.Descriptions, p.Name)
+								s.Lists = slices.DeleteFunc(s.Lists, func(v playlist) bool { return v.Name == p.Name })
+								s.nav("Home")
+								s.save()
+							})
+						})
+					} else if s.desc {
+						ui.Row(c).Gap(8).Children(func() {
+							ui.TextInput(c, &s.descEdit).Label("Playlist description").Font("Onest").Background(s.soft).TextColor(s.ink).Grow(1)
+							s.action("Save description", func() {
+								if s.Descriptions == nil {
+									s.Descriptions = map[string]string{}
+								}
+								s.Descriptions[p.Name] = s.descEdit
+								s.desc = false
+								s.save()
+							})
+						})
+					}
 					if !empty {
-						var d time.Duration
-						for _, k := range p.Songs {
-							d += s.songs[k].Length
-						}
-						meta := fmt.Sprintf("%d tracks", len(p.Songs))
-						if len(p.Songs) == 1 {
-							meta = "1 track"
-						}
-						if d > 0 {
-							meta += "   ·   " + clock(d)
-						}
-						if desc := s.Descriptions[p.Name]; desc != "" {
-							meta += "   ·   " + desc
-						}
-						s.text(meta).TextColor(s.mut)
+						ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
+							s.largeIcon("Play", 60, true, func() {
+								for _, k := range p.Songs {
+									if _, ok := s.songs[k]; ok {
+										s.Queue = slices.Clone(p.Songs)
+										s.queueEmpty = false
+										s.start(k)
+										s.show("Now playing")
+										return
+									}
+								}
+							})
+							s.largeIcon("Shuffle", 48, s.Shuffle, func() { s.Shuffle = !s.Shuffle; s.save() })
+							label := "Add songs"
+							if adding {
+								label = "Done"
+							}
+							ui.Row(c).Height(48).Padding(0, 18).Gap(9).Radius(24).Background(s.bg).AlignItems(ui.Center).Label(label).Cursor(ui.CursorPointer).Focusable().OnClick(func() {
+								s.adding = !s.adding
+								s.query = ""
+								s.cached = false
+								s.selected = nil
+								s.list.ScrollTo(0, ui.Start)
+							}).Children(func() {
+								if !adding {
+									ui.Icon(c, symbols["Add"]).Size(20, 20).TextColor(s.ink)
+								}
+								s.text(label).Font("Onest Bold")
+							})
+						})
 					}
-				})
-				if s.cover(p.Cover) == nil {
-					s.action("Add cover", func() { s.chooseCover(p) })
-				}
-				s.button("Theme", "", false, func() { s.Dark = !s.Dark; s.ThemeMode = ""; s.save() })
-			}
-		})
-		if s.msg != "" {
-			s.text(s.msg).TextColor(s.mut)
-		}
-		if s.removing {
-			ui.Row(c).Gap(10).Children(func() {
-				s.action("Cancel", func() { s.removing = false })
-				s.option("Delete playlist", true, func() {
-					delete(s.Descriptions, p.Name)
-					s.Lists = slices.DeleteFunc(s.Lists, func(v playlist) bool { return v.Name == p.Name })
-					s.nav("Home")
-					s.save()
 				})
 			})
-		} else if s.desc {
-			ui.Row(c).Gap(8).Children(func() {
-				ui.TextInput(c, &s.descEdit).Font("Onest").Background(s.soft).TextColor(s.ink).Grow(1)
-				s.action("Save description", func() {
-					if s.Descriptions == nil {
-						s.Descriptions = map[string]string{}
+		case 1:
+			ui.Column(c).Label("Playlist search and sorting").Background(s.paper).Padding(8, 26, 8).Gap(10).Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
+					ui.Column(c).Grow(1).Basis(0).Children(func() { s.findTracks(adding) })
+					if len(s.selected) > 0 {
+						s.action(fmt.Sprintf("Add %d", len(s.selected)), func() { s.openPicker("") })
 					}
-					s.Descriptions[p.Name] = s.descEdit
-					s.desc = false
-					s.save()
 				})
+				s.sortHeader()
 			})
-		} else if s.more {
-			ui.Row(c).Gap(8).Children(func() {
-				s.action("Rename", func() { s.nameEdit = p.Name; s.editing = true; s.more = false })
-				s.action("Description", func() { s.descEdit = s.Descriptions[p.Name]; s.desc = true; s.more = false })
-				s.action("Delete", func() { s.removing = true; s.more = false })
-			})
-		}
-		if !empty {
-			ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
-				s.largeIcon("Play", 60, true, func() {
-					for _, k := range p.Songs {
-						if _, ok := s.songs[k]; ok {
-							s.Queue = slices.Clone(p.Songs)
-							s.queueEmpty = false
-							s.start(k)
-							s.show("Now playing")
-							return
-						}
-					}
-				})
-				s.largeIcon("Shuffle", 48, s.Shuffle, func() { s.Shuffle = !s.Shuffle; s.save() })
-				label := "Add songs"
-				if adding {
-					label = "Done"
-				}
-				ui.Row(c).Height(48).Padding(0, 18).Gap(9).Radius(24).Background(s.bg).AlignItems(ui.Center).Label(label).Cursor(ui.CursorPointer).OnClick(func() {
-					s.adding = !s.adding
-					s.query = ""
-					s.cached = false
-					s.selected = nil
-					s.list.ScrollTo(0, ui.Start)
-				}).Children(func() {
-					if !adding {
-						ui.Icon(c, symbols["Add"]).Size(20, 20).TextColor(s.ink)
-					}
-					s.text(label).Font("Onest Bold")
-				})
-				s.largeIcon("More", 48, s.more, func() { s.more = !s.more })
-				ui.Spacer(c)
-				if len(s.selected) > 0 {
-					s.action(fmt.Sprintf("Add %d", len(s.selected)), func() { s.openPicker("") })
-				} else if !small {
-					s.findTracks(adding)
+		default:
+			ui.Column(c).Padding(0, 26).Children(func() {
+				if len(ids) > 0 {
+					s.row(i-2, ids[i-2])
+				} else if len(s.paths) == 0 {
+					s.action("Choose music folder", s.folder)
+				} else {
+					s.text("No matching tracks").TextColor(s.mut)
 				}
 			})
-		} else {
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-				s.head("Find songs for this playlist")
-				ui.Spacer(c)
-				s.largeIcon("More", 48, s.more, func() { s.more = !s.more })
-			})
 		}
-		if empty || small {
-			s.findTracks(adding)
+	}).Grow(1).Basis(0)
+}
+func (s screen) playlistMenu(p *playlist) {
+	c := s.c
+	b := ui.Row(c.Key("playlist-more")).Size(34, 38).Center().Radius(8).Label("Playlist options").Tooltip("Playlist options").Cursor(ui.CursorPointer)
+	if b.Hovered() {
+		b.Background(s.soft)
+	}
+	b.Children(func() { ui.Icon(c, symbols["More"]).Size(17, 17).TextColor(s.ink) })
+	b.PopoverMenuButton(func(m *ui.Menu) {
+		if m.Item("Description").Chosen() {
+			s.descEdit = s.Descriptions[p.Name]
+			s.desc = true
 		}
-		if !adding {
-			s.sortHeader()
+		if m.Item("Delete").Chosen() {
+			s.removing = true
 		}
-		ids := s.visible()
-		if len(ids) == 0 {
-			if len(s.paths) == 0 {
-				s.action("Choose music folder", s.folder)
-			} else {
-				s.text("No matching tracks").TextColor(s.mut)
-			}
-		}
-		ui.List(c, &s.list, len(ids), func(i int) { s.row(i, ids[i]) }).Grow(1).Basis(0)
-	})
+	}, ui.PopoverMenuButtonOptions{At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd})
 }
 func (s screen) findTracks(adding bool) {
 	prompt := "Search in playlist"
 	if adding {
 		prompt = "Search your library"
 	}
-	el := ui.TextInput(s.c, &s.query).Font("Onest").Placeholder(prompt).Label(prompt).Height(44).Padding(0, 18).Radius(22).Background(s.soft).TextColor(s.ink)
-	if s.contentW >= 760 && len(s.current().Songs) > 0 {
-		el.Width(248)
-	}
+	el := ui.TextInput(s.c, &s.query).Font("Onest").Placeholder(prompt).Label(prompt).Height(44).Padding(0, 18).Radius(22).Background(s.soft).BorderWidth(0).TextColor(s.ink)
+	el.FillWidth()
 	if el.Changed() {
-		s.list.ScrollTo(0, ui.Start)
+		s.list.ScrollTo(1, ui.Start)
 	}
 }
 func (s screen) sortHeader() {
-	ui.Row(s.c).Padding(0, 10).Gap(14).AlignItems(ui.Center).Children(func() {
-		s.text("#").Width(18).TextColor(s.mut).OnClick(func() { s.sortBy = ""; s.cached = false })
-		for _, v := range []string{"Title", "Artist", "Album", "Duration"} {
-			if v == "Album" && s.compact {
-				continue
-			}
-			label := v
+	c := s.c
+	col := func(v string) ui.Element {
+		b := ui.Row(c.Key("sort:" + v)).AlignItems(ui.Center).Gap(4).Height(26).Cursor(ui.CursorPointer).Focusable().Label("Sort by " + v).OnClick(func() { s.reverse = s.sortBy == v && !s.reverse; s.sortBy = v; s.cached = false; s.selected = nil })
+		b.Children(func() {
+			s.text(v).FontSize(12).TextColor(s.mut).Shrink(1)
 			if s.sortBy == v {
+				name := "Sort up"
 				if s.reverse {
-					label += "  ↓"
-				} else {
-					label += "  ↑"
+					name = "Sort down"
 				}
+				ui.Icon(c, symbols[name]).Size(10, 10).TextColor(s.ink)
 			}
-			t := s.text(label).FontSize(12).TextColor(s.mut).Cursor(ui.CursorPointer).OnClick(func() { s.reverse = s.sortBy == v && !s.reverse; s.sortBy = v; s.cached = false })
-			if v == "Duration" {
-				t.Width(220)
-			} else if v == "Title" {
-				t.Grow(1.4).Basis(0)
+		})
+		return b
+	}
+	ui.Row(c).Padding(0, 10).Gap(14).AlignItems(ui.Center).Height(26).Children(func() {
+		s.text("#").Width(18).TextColor(s.mut).Cursor(ui.CursorPointer).Focusable().Label("Original order").OnClick(func() { s.sortBy = ""; s.cached = false; s.selected = nil })
+		ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Center).Children(func() {
+			col("Title").Grow(1.4).Basis(0)
+			col("Artist").Grow(1).Basis(0)
+			if s.showAlbumColumn() {
+				col("Album").Grow(1).Basis(0)
+			}
+		})
+		ui.Row(c).Width(34)
+		col("Duration").Width(68)
+		if p := s.current(); p != nil {
+			if s.adding || len(p.Songs) == 0 {
+				ui.Row(c).Width(68)
 			} else {
-				t.Grow(1).Basis(0)
+				ui.Row(c).Width(37)
+				ui.Row(c).Width(37)
 			}
+		} else {
+			ui.Row(c).Width(37)
 		}
+		ui.Row(c).Width(34)
 	})
 }
 func (a *app) sortTracks(out []string) {

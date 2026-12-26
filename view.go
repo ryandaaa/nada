@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/egoist/mygo/ui"
 	"strings"
+	"time"
 )
 
 func init() {
@@ -11,7 +12,7 @@ func init() {
 		"Home": "M3 10l9-8 9 8v11h-6v-7H9v7H3Z", "Search": "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
 		"Folder": "M2 6h7l3 3h10v11H2Z", "Queue": "M3 5h16M3 10h11M3 15h8M17 10v9a2 2 0 1 1-2-2h2l4-2",
 		"Chevron": "M6 9l6 6 6-6", "Add": "M4 12h16M12 4v16", "Close": "M6 6l12 12M6 18L18 6", "Repeat": "M4 11V6h16l-3-3M20 13v5H4l3 3", "Shuffle": "M3 6h4l10 12h4l-3-3M3 18h4l10-12h4l-3 3",
-		"Playlist": "M4 6h16M4 12h12M4 18h9", "Expand": "M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6", "Remove": "M5 12h14",
+		"Pencil": "M4 20l4-1L20 7l-4-4L4 15zM13 6l4 4", "Sort up": "M6 15l6-6 6 6", "Sort down": "M6 9l6 6 6-6", "Playlist": "M4 6h16M4 12h12M4 18h9", "Expand": "M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6", "Remove": "M5 12h14",
 	} {
 		symbols[name] = svg(path)
 	}
@@ -32,7 +33,12 @@ func (a *app) view(c *ui.Context) {
 	}
 	a.prepare(c)
 	if !a.modal && c.Shortcut(0, ui.KeyEscape) {
-		if a.sourceOpen {
+		if a.editing {
+			a.editing = false
+			a.msg = ""
+		} else if a.pick != "" {
+			a.pick = ""
+		} else if a.sourceOpen {
 			a.sourceOpen = false
 		} else if a.immersive {
 			a.full(false)
@@ -54,7 +60,9 @@ func (a *app) view(c *ui.Context) {
 		return
 	}
 	ui.Column(c).Fill().Background(s.bg).Padding(0, panelGap, 0, 14).Children(func() {
-		ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Stretch).Children(func() { s.sidebar(); s.workspace() })
+		workspace := ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Stretch)
+		a.sidebarW = 58 + 152*workspace.Animate("sidebar", flag(!a.Slim && !s.compact), 185*time.Millisecond)
+		workspace.Children(func() { s.sidebar(); s.workspace() })
 		s.footer()
 	})
 	s.modalView()
@@ -84,11 +92,8 @@ func (s screen) button(name, label string, active bool, fn func()) {
 func (s screen) sidebar() {
 	c := s.c
 	slim := s.Slim || s.compact
-	w := float32(210)
-	if slim {
-		w = 58
-	}
-	ui.Column(c).Width(w).Padding(10, 14, 0, 0).Children(func() {
+	w := s.sidebarW
+	ui.Column(c).Label("Navigation sidebar").Width(w).Shrink(0).Clip().Padding(0, 14, 0, 0).Children(func() {
 		ui.Row(c).Height(45).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 			if !slim {
 				ui.Image(c, wordmark).Size(78, 27).Margin(0, 0, 0, 9).TextColor(s.ink).Label("Nada")
@@ -215,6 +220,8 @@ func (s screen) content() {
 					s.text("No tracks here yet.").TextColor(s.mut)
 				}
 			}
+			s.list.Header = nil
+			s.sortHeader()
 			ui.List(c, &s.list, len(ids), func(j int) { s.row(j, ids[j]) }).Grow(1).Basis(0)
 		})
 	})
@@ -222,31 +229,33 @@ func (s screen) content() {
 func (s screen) row(i int, k string) {
 	c := s.c
 	t := s.songs[k]
-	ui.Column(c.Key("group" + k)).Children(func() {
-		row := ui.Row(c.Key(k)).Height(54).AlignItems(ui.Center).Padding(0, 10).Gap(14).Radius(9)
-		if k == s.Last || row.Hovered() || s.selected[k] {
-			row.Background(s.soft)
-		}
-		s.drag(row, k)
-		row.Children(func() {
-			if k == s.Last && s.player != nil {
+	row := ui.Row(c.Key("track:"+k)).Height(54).AlignItems(ui.Center).Padding(0, 10).Gap(14).Radius(9)
+	if k == s.Last || row.Hovered() || s.selected[k] || s.panel == "Track details" && s.detailKey == k {
+		row.Background(s.soft)
+	}
+	s.drag(row, k)
+	row.Children(func() {
+		play := ui.Row(c.Key("play:" + k)).Width(18).Height(38).Center().Cursor(ui.CursorPointer).Focusable().Label("Play " + t.Title).Tooltip("Play " + t.Title).OnClick(func() { s.play(k) })
+		play.Children(func() {
+			if row.Hovered() || play.FocusVisible() {
+				ui.Icon(c, symbols["Play"]).Size(15, 15).TextColor(s.ink)
+			} else if k == s.Last && s.player != nil {
 				s.meter()
 			} else {
-				s.text(fmt.Sprint(i + 1)).Width(18).TextColor(s.mut)
+				s.text(fmt.Sprint(i + 1)).TextColor(s.mut)
 			}
-			ui.Row(c).Grow(1).Basis(0).Height(44).AlignItems(ui.Center).Label("Play " + t.Title).Cursor(ui.CursorPointer).OnClick(func() { s.choose(i, k) }).Children(func() {
-				s.text(t.Title).Font("Onest Bold").Grow(1.4).Basis(0)
-				s.text(t.Artist).TextColor(s.mut).Grow(1).Basis(0)
-				if !s.compact {
-					s.text(t.Album).TextColor(s.mut).Grow(1).Basis(0)
-				}
-			})
-			s.heart(k)
-			s.text(clock(t.Length)).TextColor(s.mut).Width(45)
-			s.rowActions(k)
 		})
-		if s.pick == k {
-			s.queueActions(k)
-		}
+		ui.Row(c).Grow(1).Basis(0).Height(44).AlignItems(ui.Center).Focusable().Label("Details " + t.Title).Cursor(ui.CursorPointer).OnClick(func() { s.choose(i, k) }).Children(func() {
+			s.text(t.Title).Font("Onest Bold").Grow(1.4).Basis(0)
+			s.text(t.Artist).TextColor(s.mut).Grow(1).Basis(0)
+			if s.showAlbumColumn() {
+				s.text(t.Album).TextColor(s.mut).Grow(1).Basis(0)
+			}
+		})
+		s.heart(k)
+		s.text(clock(t.Length)).TextColor(s.mut).Width(68)
+		s.rowActions(k)
 	})
 }
+
+func (s screen) showAlbumColumn() bool { return !s.compact && s.contentW >= 680 }

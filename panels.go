@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 
 	"time"
 )
@@ -22,10 +23,7 @@ type drawerState struct {
 func (s screen) workspace() {
 	c := s.c
 	w, _ := c.Size()
-	avail := w - 210 - 14 - panelGap
-	if s.Slim || s.compact {
-		avail = w - 58 - 14 - panelGap
-	}
+	avail := w - s.sidebarW - 14 - panelGap
 	wrap := ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Stretch).Clip()
 	pct := wrap.Animate("drawer", flag(s.panel != ""), 185*time.Millisecond)
 	size := s.PanelWidth
@@ -74,6 +72,8 @@ func (s screen) workspace() {
 					s.queueView()
 				case "Lyrics":
 					s.lyricView()
+				case "Track details":
+					s.trackDetails(size - panelGap - 40)
 				default:
 					s.nowPlaying(size - panelGap - 40)
 				}
@@ -94,35 +94,7 @@ func (s screen) nowPlaying(width float32) {
 	}
 	ui.Scroll(c.Key("sleeve:" + s.Last)).Grow(1).Basis(0).Gap(16).Scrollbars(false).Label("Now playing content").Children(func() {
 		ui.Image(c, art).Size(width, width).Fit(ui.Cover).Radius(17).Cursor(ui.CursorPointer).Label("Fullscreen artwork").OnClick(func() { s.full(true) })
-		ui.Column(c).Label("Track details").Gap(5).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Text(c, t.Title).Font("Onest Bold").FontSize(23).TextColor(s.ink).Grow(1).Basis(0)
-				s.heart(s.Last)
-			})
-			if t.Artist != "" || t.Year > 0 {
-				ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
-					ui.Text(c, t.Artist).Font("Onest").FontSize(16).TextColor(s.ink).Grow(1).Basis(0)
-					if t.Year > 0 {
-						s.text(strconv.Itoa(t.Year)).FontSize(13).TextColor(s.mut)
-					}
-				})
-			}
-			for _, fields := range [][3]string{{t.Album, t.Genre, ""}, t.Quality} {
-				if fields == [3]string{} {
-					continue
-				}
-				ui.Row(c).Wrap().Gap(12).Children(func() {
-					for i, v := range fields {
-						if v != "" {
-							el := s.text(v).FontSize(12).TextColor(s.mut)
-							if i == 0 && fields == t.Quality {
-								el.Font("Onest Bold")
-							}
-						}
-					}
-				})
-			}
-		})
+		s.trackMetadata(t, s.Last)
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 			add := ui.Row(c).Height(44).Grow(1).Basis(0).Radius(22).Gap(8).Center().Background(s.ink).Label("Add to playlist").Cursor(ui.CursorPointer).Focusable().OnClick(func() { s.openPicker(s.Last) })
 			if add.Hovered() {
@@ -149,17 +121,118 @@ func (s screen) nowPlaying(width float32) {
 				if !ok {
 					continue
 				}
-				row := ui.Row(c.Key("up:" + k)).AlignItems(ui.Center).Gap(12).Radius(10).Cursor(ui.CursorPointer).Label("Play next " + n.Title).Focusable().OnClick(func() { s.start(k) })
+				row := ui.Row(c.Key("up:" + k)).AlignItems(ui.Center).Gap(12).Radius(10).Cursor(ui.CursorPointer).Label("Details " + n.Title).Focusable().OnClick(func() { s.inspectTrack(k) })
 				if row.Hovered() {
 					row.Background(s.soft)
 				}
 				row.Children(func() {
 					ui.Image(c, s.sleeve(n, false)).Size(46, 46).Radius(9).Fit(ui.Cover)
 					ui.Column(c).Grow(1).Basis(0).Gap(3).Children(func() { s.text(n.Title).Font("Onest Bold"); s.text(n.Artist).FontSize(13).TextColor(s.mut) })
+					s.button("Play", "", false, func() { s.start(k) })
 				})
 			}
 		}
 
+	})
+}
+
+func (s screen) trackMetadata(t track, key string) {
+	c := s.c
+	ui.Column(c).Label("Track details").Gap(5).Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+			ui.Text(c, t.Title).Font("Onest Bold").FontSize(23).TextColor(s.ink).Grow(1).Basis(0)
+			s.heart(key)
+		})
+		if t.Artist != "" || t.Year > 0 {
+			ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
+				ui.Text(c, t.Artist).Font("Onest").FontSize(16).TextColor(s.ink).Grow(1).Basis(0)
+				if t.Year > 0 {
+					s.text(strconv.Itoa(t.Year)).FontSize(13).TextColor(s.mut)
+				}
+			})
+		}
+		for _, fields := range [][3]string{{t.Album, t.Genre, ""}, t.Quality} {
+			if fields == [3]string{} {
+				continue
+			}
+			ui.Row(c).Wrap().Gap(12).Children(func() {
+				for i, v := range fields {
+					if v != "" {
+						el := s.text(v).FontSize(12).TextColor(s.mut)
+						if i == 0 && fields == t.Quality {
+							el.Font("Onest Bold")
+						}
+					}
+				}
+			})
+		}
+	})
+}
+func (a *app) inspectTrack(k string) {
+	t, ok := a.songs[k]
+	if !ok {
+		return
+	}
+	if a.detailKey != k || a.detailArt == nil {
+		a.detailKey = k
+		a.detailArt = nil
+		if k == a.Last {
+			a.detailArt = a.artwork
+		} else {
+			path := k
+			if cached := a.tg.cache[k]; cached != "" {
+				path = cached
+			}
+			if !strings.HasPrefix(path, "tg:") {
+				scratch := app{}
+				a.detailArt = scratch.albumArt(path)
+			}
+		}
+		if a.detailArt == nil {
+			a.detailArt = a.sleeve(t, false)
+		}
+	}
+	a.detailQueue = slices.Clone(a.visible())
+	if !slices.Contains(a.detailQueue, k) {
+		a.detailQueue = slices.Clone(a.Queue)
+	}
+	if !slices.Contains(a.detailQueue, k) {
+		a.detailQueue = []string{k}
+	}
+	a.show("Track details")
+}
+func (a *app) playDetail() {
+	if _, ok := a.songs[a.detailKey]; !ok {
+		return
+	}
+	a.Queue = slices.Clone(a.detailQueue)
+	a.queueEmpty = false
+	a.start(a.detailKey)
+	a.show("Now playing")
+}
+func (s screen) trackDetails(width float32) {
+	c := s.c
+	t, ok := s.songs[s.detailKey]
+	if !ok {
+		s.text("Track unavailable")
+		return
+	}
+	ui.Scroll(c.Key("detail:" + s.detailKey)).Grow(1).Basis(0).Gap(16).Scrollbars(false).Children(func() {
+		ui.Image(c, s.detailArt).Size(width, width).Fit(ui.Cover).Radius(17).Label("Track artwork")
+		s.trackMetadata(t, s.detailKey)
+		b := ui.Row(c.Key("detail-play")).Height(54).Radius(27).Center().Gap(10).Background(s.ink).Label("Play selected track").Cursor(ui.CursorPointer).Focusable().OnClick(s.playDetail)
+		if b.Hovered() {
+			b.Background(s.ink.Mix(s.paper, .15))
+		}
+		b.Children(func() {
+			ui.Icon(c, symbols["Play"]).Size(22, 22).TextColor(s.paper)
+			s.text("Play").Font("Onest Bold").FontSize(18).TextColor(s.paper)
+		})
+		ui.Row(c).Gap(8).Wrap().Children(func() {
+			s.action("Add to playlist", func() { s.openPicker(s.detailKey) })
+			s.action("Play next", func() { s.playNext(s.detailKey) })
+			s.action("Add to queue", func() { s.appendQueue(s.detailKey) })
+		})
 	})
 }
 
@@ -223,10 +296,10 @@ func (s screen) queueView() {
 		b.Children(func() {
 			ui.Icon(c, symbols["Playlist"]).Size(16, 16).TextColor(s.mut).Drag(queueKey(k)).Tooltip("Drag to reorder")
 			title := ui.Column(c).Grow(1).Basis(0).Gap(2).Cursor(ui.CursorPointer).Label("Queue " + t.Title)
-			if title.DoubleClicked() {
-				s.start(k)
-			}
+			title.Focusable().OnClick(func() { s.inspectTrack(k) })
+
 			title.Children(func() { s.text(t.Title).Font("Onest Bold"); s.text(t.Artist).TextColor(s.mut).FontSize(12) })
+			s.button("Play", "", false, func() { s.start(k) })
 			s.button("Remove", "", false, func() { s.Queue = slices.DeleteFunc(s.Queue, func(item string) bool { return item == k }); s.save() })
 		})
 	}).Grow(1).Basis(0)

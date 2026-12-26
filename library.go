@@ -263,7 +263,7 @@ func (a *app) filter() []string {
 		}
 	}
 	if a.page == "Home" && len(out) == 0 && len(src) > 0 && len(a.paths) > 0 && q == "" {
-		return a.paths
+		out = slices.Clone(a.paths)
 	}
 	a.sortTracks(out)
 	return out

@@ -4,9 +4,9 @@ Native desktop player built with Go and MyGo. Onest is embedded. The sidebar wor
 
 ![Nada home](docs/screens/18-Light.png)
 
-## Debian 13 · amd64
+## Debian 13 amd64
 
-For a downloaded package, run `sudo apt install ./nada_0.3.6_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. Use Refresh after adding files.
+For a downloaded package, run `sudo apt install ./nada_0.3.7_amd64.deb`. Launch Nada from GNOME or run `nada`. The first scan uses ~/Music. In Library, use the folder button to change it, or pass a directory as the first argument. Only regular files beneath that folder are scanned. Use Refresh after adding files.
 
 If building from a checkout, install Go 1.27.3 or later and run
 
@@ -22,14 +22,14 @@ Run `sh packaging/debian.sh` on Debian to build the package in dist. The Linux d
 ## Listening
  
 - Settings controls theme, interface scaling, and canvas color. Choose Artwork for an automatic cover-derived canvas or a static Mist, Sage, Lavender, Rose, Peach, or Sky preset. The main and playback surfaces stay neutral. Small windows cap zoom to keep controls accessible. Native title bar colors depend on desktop support.
-- Selecting a track opens Now Playing. Its scroll indicators are hidden, while wheel/trackpad and keyboard scrolling remain available. Library sources use a split dropdown with a keyboard-accessible list. Queue shares the right panel. Press Escape to exit fullscreen.
+- Selecting a track opens a separate Track details panel without interrupting playback. Now Playing scroll indicators are hidden, while wheel/trackpad and keyboard scrolling remain available. Library sources use a split dropdown with a keyboard-accessible list. Queue shares the right panel. Press Escape to exit fullscreen.
 - Now Playing prefers embedded art. Without it, the panel selects one of six bundled photographs and can fetch a cached Picsum replacement by numeric ID. No track details are sent for panel photos. Local only keeps the bundled photos.
 - Fullscreen online artwork is enabled by default. It sends artist and title to iTunes Search, then uses a numeric Picsum seed if needed. Images are cached locally. Choose Settings → Local only to disable lookups.
 
 - Search reads track title, artist and album. Local formats are MP3, FLAC, Ogg Vorbis and WAV. File names provide a fallback for missing tags.
-- Click a title to play its visible collection. The queue cycles. Repeat loops just the current song. Shuffle chooses a different next index when there is more than one item.
-- Click + beside Playlists to create a list. Use + on a row to choose playlists, then Done to apply. Ctrl and Shift select multiple songs. Open the overflow menu for queue actions. Minus removes a reference from the list or queue and leaves the file in place.
-- Use Cover on a playlist to select a PNG or JPEG. Drag the cover to reposition it. Keep the image at its original path.
+- Click a title to inspect it, or its row number/play icon to play its visible collection. The queue cycles. Repeat loops just the current song. Shuffle chooses a different next index when there is more than one item.
+- Click + beside Playlists to create a list. Use + on a row to choose playlists, then Done to apply. Ctrl and Shift select multiple songs. Open the floating overflow menu at the pointer for queue actions. Minus removes a reference from the list or queue and leaves the file in place.
+- Playlist cover and name scroll away, while search and sortable column headers pin to the top. Rename from the pencil next to the title. Use Cover on a playlist to select a PNG or JPEG. Drag the cover to reposition it. Keep the image at its original path.
 - Click the artwork or expand control for immersive playback. Matching local files such as Track.flac and Track.lrc enable timed text. Click a line to seek.
 - Favorites, playlists, queue, theme, volume and playback position are local. On Linux this state is stored in the Nada directory under XDG_CONFIG_HOME or ~/.config. Keep one instance open at a time.
 - Linux exposes basic transport and track metadata on org.mpris.MediaPlayer2.Nada when a session bus is available.
