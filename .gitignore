@@ -1,0 +1,7 @@
+/nada
+/nada.exe
+/dist/
+.DS_Store
+*.session*
+.env
+*.log
