@@ -85,7 +85,7 @@ Extract the entire ZIP before opening Nada.exe. No installer or administrator
 access is required. This executable is not Authenticode signed; Windows may
 display a reputation warning. Verify the source/release and published SHA256
 before deciding whether to run it. Do not weaken system-wide security settings.
-Local music playback needs no Telegram account. TDLib is not bundled.
+Local music playback needs no Telegram account. Telegram is unavailable on this Windows build.
 TXT
 else
   app="$payload/Nada.app"
@@ -102,7 +102,7 @@ Extract the ZIP and move Nada.app into Applications if desired. This app
 is not Developer ID signed or notarized. macOS can show a Gatekeeper warning;
 follow the OS's standard per-app review process only if you trust the
 source/release and have verified the published SHA256. Do not disable
-Gatekeeper globally. Local playback does not require TDLib (not bundled).
+Gatekeeper globally. Local playback does not require TDLib; optional Telegram detects compatible installed TDLib.
 TXT
   python3 "$root/packaging/desktop-release.py" plist "$app" "$version" "$arch"
   if [ "$(uname -s)" = Darwin ] && command -v codesign >/dev/null 2>&1; then

@@ -1,8 +1,8 @@
 package main
 
 import (
-	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -27,6 +27,8 @@ type tgState struct {
 	telegramSyncState
 	client                         *tdClient
 	state, input, chat, note, want string
+	setupOpen, setupExisting       bool
+	setupID, setupHash, setupKey   string
 	files                          map[string]int
 	cache                          map[string]string
 	tracks                         map[string]track
@@ -64,14 +66,49 @@ type tdEvent struct {
 
 func (a *app) connect() {
 	t := &a.tg
-	api, e := strconv.Atoi(os.Getenv("NADA_API_ID"))
-	key, ke := base64.StdEncoding.DecodeString(os.Getenv("NADA_DB_KEY"))
-	if e != nil || api <= 0 || os.Getenv("NADA_API_HASH") == "" || ke != nil || len(key) != 32 {
-		t.note = "Set NADA_API_ID, NADA_API_HASH and NADA_DB_KEY first. See README."
+	if t.client != nil {
 		return
 	}
+	if !telegramSupported() {
+		t.note = "Telegram is unavailable on this build."
+		return
+	}
+	v, err := telegramConnectionSetup(a.dir)
+	if errors.Is(err, errTelegramSetupMissing) {
+		// A registered distribution identity enables phone-only onboarding.
+		if id, hash, ok := validTelegramIdentity(telegramAppID, telegramAppHash); ok &&
+			os.Getenv("NADA_API_ID") == "" && os.Getenv("NADA_API_HASH") == "" && os.Getenv("NADA_DB_KEY") == "" {
+			hasDB, dbErr := telegramExistingDatabase(a.dir)
+			if dbErr == nil && !hasDB {
+				v, err = createTelegramSetup(a.dir, strconv.Itoa(id), hash, "")
+				if err == nil {
+					a.connectTelegramWith(v)
+					return
+				}
+			}
+		}
+		a.beginTelegramSetup()
+		return
+	}
+	if err != nil {
+		t.note = err.Error()
+		return
+	}
+	a.connectTelegramWith(v)
+}
+
+func (a *app) connectTelegramWith(v telegramSetup) {
+	t := &a.tg
+	if t.client != nil {
+		return
+	}
+	var e error
 	if a.dir == "" {
 		t.note = "Configuration directory unavailable."
+		return
+	}
+	if _, e = telegramExistingDatabase(a.dir); e != nil {
+		t.note = e.Error()
 		return
 	}
 	if e = os.MkdirAll(filepath.Join(a.dir, "telegram"), 0700); e != nil {
@@ -84,7 +121,7 @@ func (a *app) connect() {
 		return
 	}
 	a.cancelTelegramExport()
-	*t = tgState{client: cl, state: "Connecting", api: api, hash: os.Getenv("NADA_API_HASH"), key: os.Getenv("NADA_DB_KEY"), files: map[string]int{}, cache: map[string]string{}, tracks: map[string]track{}}
+	*t = tgState{client: cl, state: "Connecting", api: v.APIID, hash: v.Hash, key: v.Key, files: map[string]int{}, cache: map[string]string{}, tracks: map[string]track{}}
 	go func() {
 		defer cl.destroy(cl.id)
 		var lastProgress time.Time
@@ -157,7 +194,7 @@ func (a *app) handleTD(ev tdEvent) {
 		switch t.state {
 		case "WaitTdlibParameters":
 			dir := filepath.Join(a.dir, "telegram")
-			cl.request("setTdlibParameters", "params", object{"api_id": t.api, "api_hash": t.hash, "database_directory": dir, "files_directory": filepath.Join(dir, "cache"), "database_encryption_key": t.key, "use_file_database": true, "use_message_database": true, "use_chat_info_database": true, "use_secret_chats": false, "system_language_code": "en", "device_model": "Nada Desktop", "application_version": "0.3.31"})
+			cl.request("setTdlibParameters", "params", object{"api_id": t.api, "api_hash": t.hash, "database_directory": dir, "files_directory": filepath.Join(dir, "cache"), "database_encryption_key": t.key, "use_file_database": true, "use_message_database": true, "use_chat_info_database": true, "use_secret_chats": false, "system_language_code": "en", "device_model": "Nada Desktop", "application_version": "0.3.32"})
 		case "Ready":
 			a.telegramReady()
 		case "Closed":
@@ -236,8 +273,13 @@ func (s screen) telegram() {
 		s.text(t.note)
 	}
 	if t.client == nil {
-		ui.Text(c, "Read-only access to selected audio sources; encrypted local catalog.").Font("Onest").FontSize(12).TextColor(s.mut)
-		s.action("Connect Telegram", s.connect)
+		if t.setupOpen {
+			s.telegramSetupView()
+		} else if telegramSupported() {
+			s.action("Connect Telegram", s.connect)
+		} else {
+			s.text("Telegram unavailable on this build").TextColor(s.mut)
+		}
 		return
 	}
 	switch t.state {
@@ -268,7 +310,7 @@ func (s screen) telegram() {
 		if t.accountID != 0 {
 			ui.Row(c).Wrap().Gap(10).Children(func() { s.action("Add Saved Messages", s.telegramAddSaved) })
 			ui.Row(c).Gap(12).Children(func() {
-				ui.TextInput(c, &t.chat).Label("Telegram chat source").Font("Onest").Placeholder("Chat ID or @channel").Grow(1).Height(42).Radius(21).Padding(0, 14).BorderWidth(0).Background(s.soft).TextColor(s.ink)
+				ui.TextInput(c, &t.chat).Label("Telegram chat source").Font("Onest").Placeholder("Channel link, @username or chat ID").Grow(1).Height(42).Radius(21).Padding(0, 14).BorderWidth(0).Background(s.soft).TextColor(s.ink)
 				s.action("Add source", func() { s.telegramAddSource(t.chat) })
 			})
 		}

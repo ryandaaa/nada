@@ -110,8 +110,6 @@ func (s screen) nowPlaying(width float32) {
 	ui.Scroll(c.Key("sleeve:" + s.Last)).Grow(1).Basis(0).Gap(16).Scrollbars(false).Label("Now playing content").Children(func() {
 		ui.Image(c, art).Size(width, width).Fit(ui.Cover).Radius(17).Cursor(ui.CursorPointer).Label("Fullscreen artwork").OnClick(func() { s.full(true) })
 		s.trackMetadata(t, s.Last)
-		s.telegramOfflineActions(s.Last)
-		s.waveform(s.Last)
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 			add := ui.Row(c).Height(44).Grow(1).Basis(0).Radius(22).Gap(8).Center().Background(s.ink).Label("Add to playlist").Cursor(ui.CursorPointer).Focusable().OnClick(func() { s.openPicker(s.Last) })
 			if add.Hovered() {
@@ -123,6 +121,8 @@ func (s screen) nowPlaying(width float32) {
 			})
 			s.button("Expand", "", false, func() { s.full(true) })
 		})
+		s.telegramOfflineActions(s.Last)
+		s.waveform(s.Last)
 		if s.lyricsTimed && len(s.lyrics) > 0 {
 			s.lines()
 		}
@@ -168,14 +168,8 @@ func (s screen) trackMetadata(t track, key string) {
 				}
 			})
 		}
-		if t.Album != "" || t.Genre != "" {
-			ui.Row(c).Wrap().Gap(12).Children(func() {
-				for _, v := range []string{t.Album, t.Genre} {
-					if v != "" {
-						s.text(v).FontSize(12).TextColor(s.mut)
-					}
-				}
-			})
+		if t.Album != "" {
+			s.text(t.Album).FontSize(12).TextColor(s.mut)
 		}
 	})
 }
@@ -229,8 +223,6 @@ func (s screen) trackDetails(width float32) {
 	ui.Scroll(c.Key("detail:" + s.detailKey)).Grow(1).Basis(0).Gap(16).Scrollbars(false).Children(func() {
 		ui.Image(c, s.detailArt).Size(width, width).Fit(ui.Cover).Radius(17).Label("Track artwork")
 		s.trackMetadata(t, s.detailKey)
-		s.telegramOfflineActions(s.detailKey)
-		s.waveform(s.detailKey)
 		if s.libraryRootUnavailable(s.detailKey) {
 			s.text("Music folder unavailable").TextColor(s.mut)
 		} else {
@@ -243,6 +235,8 @@ func (s screen) trackDetails(width float32) {
 				s.text("Play").Font("Onest Bold").FontSize(18).TextColor(s.paper)
 			})
 		}
+		s.telegramOfflineActions(s.detailKey)
+		s.waveform(s.detailKey)
 		ui.Row(c).Gap(8).Wrap().Children(func() {
 			s.action("Edit metadata", func() { s.openMetadata(s.detailKey) })
 			s.action("Add to playlist", func() { s.openPicker(s.detailKey) })
@@ -314,7 +308,26 @@ func (s screen) queueView() {
 		}
 
 		b.Children(func() {
-			ui.Icon(c, symbols["Playlist"]).Size(16, 16).TextColor(s.mut).Drag(queueKey(k)).Tooltip("Drag to reorder")
+			handle := ui.Row(c.Key("queue-grip:"+k)).Size(18, 38).Center().Focusable().Label("Reorder " + t.Title).Tooltip("Drag to reorder, or use ↑/↓ while focused").Cursor(ui.CursorGrab).Drag(queueKey(k))
+			handle.Children(func() {
+				if b.Hovered() || handle.Hovered() || handle.FocusVisible() || handle.Dragging() {
+					ui.Icon(c, symbols["Grip"]).Size(16, 16).TextColor(s.mut).Label("Queue drag grip")
+				}
+			})
+			target := -1
+			if handle.Shortcut(0, ui.KeyUp) {
+				target = i - 1
+			}
+			if handle.Shortcut(0, ui.KeyDown) {
+				target = i + 1
+			}
+			if target >= 0 && target < len(next) {
+				s.cancelCrossfade()
+				if s.reorderUpcoming(k, next[target]) {
+					s.save()
+					c.Invalidate()
+				}
+			}
 			title := ui.Column(c).Grow(1).Basis(0).Gap(2).Cursor(ui.CursorPointer).Label("Queue " + t.Title)
 			title.Focusable().OnClick(func() { s.inspectTrack(k) })
 

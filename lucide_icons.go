@@ -25,7 +25,7 @@ var lucideNames = map[string]string{
 	"Repeat one": "repeat-1", "Repeat": "repeat", "Shuffle": "shuffle",
 	"Import": "download", "History": "clock-arrow-left", "Volume": "volume-2",
 	"Command": "terminal", "Sleep": "clock", "Pencil": "pencil",
-	"Sort up": "chevron-up", "Sort down": "chevron-down", "Playlist": "list",
+	"Sort up": "chevron-up", "Sort down": "chevron-down", "Playlist": "list", "Grip": "grip-vertical",
 	"Expand": "maximize", "Remove": "minus", "Settings": "sliders-horizontal",
 	"Lyrics": "text-align-start", "More": "ellipsis", "Check": "check",
 	"Artists": "user-round", "Albums": "disc-3", "Collections back": "chevron-left",

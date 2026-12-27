@@ -98,8 +98,9 @@ The portable tar.gz can be extracted and launched with ./nada.
 For AppImage, chmod +x Nada-*.AppImage and run the downloaded file. It may
 use the host kernel's FUSE support; if FUSE is unavailable, use
 --appimage-extract-and-run or the portable tar.gz. No root is required to
-run the AppImage or portable archive. TDLib for optional Telegram is not
-bundled. All release packages are unsigned unless the release states
+run the AppImage or portable archive. For optional Telegram, the .deb and
+.rpm recommend a compatible system TDLib, installed by the package manager
+when available. Portable/AppImage builds use an installed TDLib. All release packages are unsigned unless the release states
 otherwise; compare their SHA-256 against the separately published manifest.
 No music files or account credentials are included.
 NOTES
@@ -139,7 +140,7 @@ Architecture: $arch
 Maintainer: Nada contributors <noreply@github.com>
 Homepage: https://github.com/ryandaaa/nada
 Depends: libc6, libgtk-3-0t64 | libgtk-3-0, libepoxy0, libharfbuzz0b, libx11-6, libxkbcommon0, libfontconfig1, libgl1, libegl1, libasound2t64 | libasound2, libpulse0
-Recommends: xdg-desktop-portal
+Recommends: xdg-desktop-portal, libtdjson1.8.38 | libtdjson1
 Description: Native music player for personal audio collections
  Local library, playlists and optional Telegram audio in a desktop player.
 CONTROL
@@ -150,6 +151,7 @@ CONTROL
     [[ "$(dpkg-deb -f "$dest" Package)" == nada ]]
     [[ "$(dpkg-deb -f "$dest" Version)" == "$version" ]]
     [[ "$(dpkg-deb -f "$dest" Architecture)" == "$arch" ]]
+    dpkg-deb -f "$dest" Recommends | grep -F "libtdjson1.8.38 | libtdjson1" >/dev/null
     mkdir -p "$work/check-deb"
     dpkg-deb -x "$dest" "$work/check-deb"
     same_payload "$work/check-deb"
@@ -184,6 +186,7 @@ Requires: libglvnd-egl
 Requires: alsa-lib
 Requires: pulseaudio-libs
 Recommends: xdg-desktop-portal
+Recommends: tdlib >= 1.8.38
 
 %description
 Local library, playlists and optional Telegram audio in a native desktop player.

@@ -1,6 +1,6 @@
 name: Source checks
 
-# No release, signing, installer/package generation, or artifact publication.
+# No release, signing or artifact publication. Debian setup smoke uses a disposable local package.
 on:
   push:
     branches: [main]
@@ -61,7 +61,7 @@ jobs:
           CGO_ENABLED: '1'
         run: >-
           go test -mod=readonly -race -count=1 -timeout 8m
-          -run '^(TestSpectrum|TestABLoop|TestStateWriter|TestAppBackgroundPersistence|TestAppWriterTransactionalRollback|TestGapless|TestLibraryWatcher|TestLibraryIndex|TestApplyWatchResult|TestMetadataIndexCache|TestLibraryHealth|TestMultiRoot|TestMultipleLibraryRoots|TestRootIdentity|TestOfflineRoot|TestQueuePlaylist|TestTelegramCache|TestOnlineArt|TestMini|TestNumeric|TestCommand|TestSmart|TestTelegramExport|TestLibraryDiagnostics|TestCue|TestDuplicatePlaylist|TestViewSort|TestBounded|TestPlaylistCover|TestMP4Timing|TestPlaylistOverview|TestOverviewCover|TestCanvasTextContrast|TestLucide|TestPlaybackRootTicket|TestLRCLIB|TestFullscreenLyrics|TestSearchHint|TestLyricsCompactControls|TestMusicBrainz|TestTrackDoubleClick)' .
+          -run '^(TestSpectrum|TestABLoop|TestStateWriter|TestAppBackgroundPersistence|TestAppWriterTransactionalRollback|TestGapless|TestLibraryWatcher|TestLibraryIndex|TestApplyWatchResult|TestMetadataIndexCache|TestLibraryHealth|TestMultiRoot|TestMultipleLibraryRoots|TestRootIdentity|TestOfflineRoot|TestQueuePlaylist|TestTelegramCache|TestOnlineArt|TestMini|TestNumeric|TestCommand|TestSmart|TestTelegramExport|TestLibraryDiagnostics|TestCue|TestDuplicatePlaylist|TestViewSort|TestBounded|TestPlaylistCover|TestMP4Timing|TestPlaylistOverview|TestOverviewCover|TestCanvasTextContrast|TestLucide|TestPlaybackRootTicket|TestLRCLIB|TestFullscreenLyrics|TestSearchHint|TestLyricsCompactControls|TestMusicBrainz|TestTrackDoubleClick|TestTelegramSetup|TestTelegramChannelLinks|TestQueueGrip|TestTrackCopyPolish)' .
 
   build:
     name: Source build (${{ matrix.target }})
@@ -140,3 +140,36 @@ jobs:
           go version
           go mod verify
           go test -mod=readonly -run "$CORE_PATTERN" -count=1 -v -timeout 6m .
+
+
+  tdlib-debian:
+    name: TDLib discovery on Debian 13 (no account)
+    runs-on: ubuntu-24.04
+    container:
+      image: debian:13-slim
+    timeout-minutes: 15
+    steps:
+      - name: Prepare Debian package tools
+        run: |
+          apt-get -o Acquire::Retries=2 update
+          apt-get -o Acquire::Retries=2 install --no-install-recommends -y ca-certificates git file binutils
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+          check-latest: false
+      - run: go mod verify
+      - name: Verify APT installs the recommended TDLib with Nada
+        run: |
+          version=$(cat packaging/release-version.txt)
+          mkdir -p "$RUNNER_TEMP/nada-debian"
+          NADA_LINUX_FORMATS=deb bash packaging/linux-release.sh "$version" amd64 "$RUNNER_TEMP/nada-debian"
+          DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=2 -o APT::Install-Recommends=true install -y "$RUNNER_TEMP/nada-debian/nada_${version}_amd64.deb"
+          dpkg-query -W -f='${Status}\n' libtdjson1.8.38 | grep -Fx 'install ok installed'
+      - name: Verify native TDLib automatic discovery and setup
+        env:
+          NADA_TEST_TDLIB_AUTO: "1"
+        run: go test -mod=readonly -count=1 -timeout 2m -v -run '^(TestTDLibAuto46|TestTelegramSetup|TestTelegramChannelLinks46)' .

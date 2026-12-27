@@ -472,7 +472,12 @@ func (a *app) telegramAddSource(name string) {
 		t.note = "A source request is already running."
 		return
 	}
-	name = strings.TrimSpace(name)
+	normalized, err := telegramSourceInput(name)
+	if err != nil {
+		t.note = err.Error()
+		return
+	}
+	name = normalized
 	if strings.HasPrefix(name, "@") {
 		username := strings.TrimPrefix(name, "@")
 		if username == "" || len(username) > 64 || strings.IndexFunc(username, func(r rune) bool {
@@ -487,7 +492,7 @@ func (a *app) telegramAddSource(name string) {
 		t.addExtra, t.addLabel, t.addID = t.syncExtra("source"), name, id
 		t.client.request("getChat", t.addExtra, object{"chat_id": id})
 	} else {
-		t.note = "Use a numeric chat ID or @channel."
+		t.note = "Use a channel link, @username or chat ID."
 	}
 }
 
