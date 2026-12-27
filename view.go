@@ -39,6 +39,8 @@ func (a *app) view(c *ui.Context) {
 			a.pick = ""
 		} else if a.sleepMenu {
 			a.sleepMenu = false
+		} else if a.lyricsMenuOpen {
+			a.lyricsMenuOpen = false
 		} else if a.sourceOpen {
 			a.sourceOpen = false
 		} else if a.browseOpen {
@@ -211,7 +213,7 @@ func (s screen) content() {
 			ui.Row(c).Margin(0, -8, 0, 0).AlignItems(ui.Center).Gap(10).Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Gap(5).Grow(1).Basis(0).Height(45).Padding(0, 16).Background(s.soft).Radius(24).Children(func() {
 					ui.Icon(c, symbols["Search"]).Size(18, 18).TextColor(s.mut).Tooltip(librarySearchHelp)
-					input := ui.TextInput(c.Key("search:"+s.page), &s.query).Label("Search music").Placeholder("Search songs, artists, albums").Font("Onest").TextColor(s.ink).Grow(1).Background(s.soft).BorderWidth(0)
+					input := ui.TextInput(c.Key("search:"+s.page), &s.query).Label("Search music").Placeholder(s.searchPlaceholder()).Font("Onest").TextColor(s.ink).Grow(1).Background(s.soft).BorderWidth(0)
 					if s.page == "Search" {
 						input.AutoFocus()
 					}
@@ -228,8 +230,6 @@ func (s screen) content() {
 			})
 			if q := compileLibrarySearch(s.query); q.invalid != "" {
 				s.text(q.invalid).TextColor(s.mut)
-			} else if s.page == "Search" && q.empty() {
-				s.text("Try artist:\"Name\", duration:>=5m or plays:0").FontSize(12).TextColor(s.mut)
 			}
 			if s.scanning {
 				s.text("Reading music folders…")

@@ -15,6 +15,7 @@ type drawerState struct {
 	stockTint, remoteTint [len(stockIDs)]ui.Color
 	requested             [len(stockIDs)]bool
 	resizing              bool
+	lyricsMenuOpen        bool
 	queueList, lyricList  ui.ListState
 	lineIndex             int
 	queueEmpty            bool
@@ -65,6 +66,9 @@ func (s screen) workspace() {
 			box.Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Children(func() {
 					s.text(s.leaving).Font("Onest Bold").FontSize(20).Grow(1)
+					if s.leaving == "Lyrics" && s.panel == "Lyrics" && s.Last != "" && !s.lrclibOpen {
+						s.lyricsMenu()
+					}
 					s.button("Close", "", false, func() {
 						if s.panel == "Edit metadata" {
 							s.finishMetadata()

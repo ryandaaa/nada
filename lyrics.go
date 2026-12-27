@@ -233,7 +233,7 @@ func (a *app) chooseLyrics(k string) {
 	if e = a.importLyrics(k, paths[0]); e != nil {
 		a.lyricMessage = e.Error()
 	} else {
-		a.lyricMessage = "Lyrics imported"
+		a.lyricMessage = ""
 	}
 }
 func (a *app) removeLyricsOverride() {
@@ -359,18 +359,12 @@ func (s screen) lyricView() {
 		s.lrclibView()
 		return
 	}
-	ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-		s.action("Find lyrics", s.openLRCLIB)
-		s.action("Import lyrics", func() { s.chooseLyrics(s.Last) })
-		if s.LyricImports[s.Last] != "" {
-			s.action("Use sidecar", s.removeLyricsOverride)
-		}
-	})
 	if s.lyricMessage != "" {
-		s.text(s.lyricMessage).FontSize(12).TextColor(s.mut)
+		ui.Text(c, s.lyricMessage).Font("Onest").FontSize(12).TextColor(s.mut).MaxLines(3)
 	}
 	if len(s.lyrics) == 0 {
 		s.text("No local lyrics for this track.").TextColor(s.mut)
+		s.action("Find lyrics", s.openLRCLIB)
 		return
 	}
 	if s.lyricsTimed {
@@ -385,7 +379,7 @@ func (s screen) lyricView() {
 				b.Children(func() { ui.Icon(c, symbols[icon]).Size(16, 16).TextColor(s.ink) })
 			}
 			adjust("Remove", "Advance lyrics 0.25 seconds", -250)
-			s.text(fmt.Sprintf("%+.2fs", s.lyricDelay().Seconds())).FontSize(13).Label("Reset lyric delay").Tooltip("Reset lyric delay").Focusable().Cursor(ui.CursorPointer).OnClick(func() { s.adjustLyricDelay(0, true) })
+			s.text(formatLyricDelay(s.lyricDelay())).FontSize(13).Label("Reset lyric delay").Tooltip("Reset lyric delay").Focusable().Cursor(ui.CursorPointer).OnClick(func() { s.adjustLyricDelay(0, true) })
 			adjust("Add", "Delay lyrics 0.25 seconds", 250)
 		})
 	}

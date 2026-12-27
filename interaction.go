@@ -10,6 +10,7 @@ import (
 )
 
 type uiState struct {
+	searchHintSince time.Time
 	playlistOverviewState
 	drawerState
 	settingsSection    string
@@ -42,6 +43,7 @@ type uiState struct {
 }
 
 func (a *app) resetPage() {
+	a.searchHintSince = time.Time{}
 	by, reverse := a.sortBy, a.reverse
 	a.resetEdit()
 	a.sortBy, a.reverse = by, reverse
@@ -314,6 +316,7 @@ func (s screen) meter() {
 	})
 }
 func (a *app) show(p string) {
+	a.lyricsMenuOpen = false
 	if p != "Lyrics" {
 		a.cancelLRCLIB()
 	}

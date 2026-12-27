@@ -181,7 +181,7 @@ func (a *app) pollLRCLIB(c *ui.Context) {
 				return
 			}
 			a.cancelLRCLIB()
-			a.lyricMessage = "Lyrics saved locally from LRCLIB."
+			a.lyricMessage = ""
 		default:
 			if c != nil {
 				c.After(100 * time.Millisecond)

@@ -88,8 +88,61 @@ func TestLyrics22Native(t *testing.T) {
 		tt.Frame()
 		snapshot(t, tt, filepath.Join(dir, "22-Lyrics-Dark.png"))
 	}
+	click19(t, tt, "Lyrics options")
 	click19(t, tt, "Use sidecar")
 	if len(a.lyrics) != 0 {
 		t.Fatal(a.lyrics)
+	}
+}
+
+func TestLyricsCompactControls43(t *testing.T) {
+	fonts()
+	a := fixture(1)
+	a.dir = t.TempDir()
+	p := filepath.Join(t.TempDir(), "fixture.lrc")
+	if e := os.WriteFile(p, []byte("[00:01.00]Fictional marker one\n[00:03.50]Fictional marker two\n[00:06.00]Fictional marker three"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e := a.importLyrics(a.Last, p); e != nil {
+		t.Fatal(e)
+	}
+	a.Dark = true
+	a.show("Lyrics")
+	tt := ui.NewTester(a.view, 1280, 820)
+	tt.Advance(time.Second)
+	if formatLyricDelay(a.lyricDelay()) != "0.00s" {
+		t.Fatal("zero delay formatting", tt.Texts())
+	}
+	if _, ok := tt.Find("Find lyrics"); ok {
+		t.Fatal("unnecessary loaded-lyrics button")
+	}
+	if _, ok := tt.Find("Import lyrics"); ok {
+		t.Fatal("unnecessary loaded-lyrics button")
+	}
+	if dir := os.Getenv("NADA_COMPACT_LYRICS_SCREEN"); dir != "" {
+		snapshot(t, tt, filepath.Join(dir, "Lyrics-Compact.png"))
+	}
+	click19(t, tt, "Lyrics options")
+	for _, label := range []string{"Find lyrics", "Import lyrics", "Use sidecar"} {
+		if _, ok := tt.Find(label); !ok {
+			t.Fatal("missing menu item", label, tt.Texts())
+		}
+	}
+	if dir := os.Getenv("NADA_COMPACT_LYRICS_SCREEN"); dir != "" {
+		snapshot(t, tt, filepath.Join(dir, "Lyrics-Menu.png"))
+	}
+	click19(t, tt, "Find lyrics")
+	if !a.lrclibOpen || a.lyricsMenuOpen {
+		t.Fatal("open search/dropdown state")
+	}
+	a.cancelLRCLIB()
+	tt.Frame()
+	click19(t, tt, "Delay lyrics 0.25 seconds")
+	if formatLyricDelay(a.lyricDelay()) != "+0.25s" {
+		t.Fatal("positive delay must remain explicit")
+	}
+	click19(t, tt, "Reset lyric delay")
+	if formatLyricDelay(a.lyricDelay()) != "0.00s" {
+		t.Fatal("reset delay")
 	}
 }
