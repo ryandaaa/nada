@@ -14,9 +14,19 @@
 
 Built in Go with MyGo. Its interface is native, not a bundled web engine. Local playback needs no online account. New profiles use local artwork only.
 
-**Current source milestone: 0.3.30.** The screenshots use fictitious metadata and bundled photographs. Source checks do not publish installer packages or releases. Hosted GTK/X11 smoke verified native launch, mini resize (1218×785 → 420×220), restoring the original window and normal close. GNOME Wayland behavior still needs a physical test.
+**Current source milestone: 0.3.30.** The screenshots use fictitious metadata and bundled photographs. Source checks remain separate from the explicit desktop release workflow. Hosted GTK/X11 smoke verified native launch, mini resize (1218×785 → 420×220), restoring the original window and normal close. GNOME Wayland behavior still needs a physical test.
 
 ## Get started
+
+[**Download Nada 0.3.30**](https://github.com/ryandaaa/nada/releases/tag/v0.3.30) from GitHub Releases.
+
+| Desktop | Format |
+| --- | --- |
+| Linux x86-64 / ARM64 | Debian package, RPM, AppImage, portable tar.gz |
+| Windows x86-64 | Portable ZIP with the GUI executable |
+| macOS Intel / Apple Silicon | Native application bundle ZIP |
+
+Linux builds require host GTK 3, graphics and audio libraries; the AppImage is not fully self-contained (mark it executable with `chmod +x Nada-*.AppImage`). Windows is unsigned, and macOS 13 or newer is required by the builds; the bundle is ad-hoc signed but not notarized. These are preview packages; physical desktop/audio-device testing is still required. Each release includes SHA256SUMS.txt.
 
 For a local Debian package you already have, use `sudo apt install ./nada_VERSION_amd64.deb` (replace the filename with your package). For a source checkout, install Go as specified in `go.mod`:
 
@@ -27,7 +37,7 @@ go build -o nada .
 ./nada "$HOME/Music"
 ```
 
-On Debian, `sh packaging/debian.sh` creates a package in `dist` when you explicitly run it. Linux uses GTK 3 and PulseAudio or ALSA. The GitHub source CI checks Linux amd64/arm64, Windows amd64 and macOS Intel/Apple Silicon. The source checks also run focused native core tests on standard Windows/macOS runners for this public repository. Cross-builds alone are not proof of runtime behavior on every desktop.
+On Debian, `sh packaging/debian.sh` creates a local package in `dist` when you explicitly run it. The separate desktop release workflow packages the explicitly requested version after source checks pass; it never replaces an existing published release. Linux uses GTK 3 and PulseAudio or ALSA. The GitHub source CI checks Linux amd64/arm64, Windows amd64 and macOS Intel/Apple Silicon. The source checks also run focused native core tests on standard Windows/macOS runners for this public repository. Cross-builds alone are not proof of runtime behavior on every desktop.
 
 ## Listening
 

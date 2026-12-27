@@ -1,0 +1,196 @@
+name: Desktop release
+
+# A new request is explicit: change packaging/release-version.txt or manually
+# dispatch. Packaging fixes can retry the same requested version. Once
+# published, the existing tag is never replaced by this workflow.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packaging/**'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nada-desktop-release
+  cancel-in-progress: false
+
+env:
+  CGO_ENABLED: '0'
+  GOTOOLCHAIN: local
+
+jobs:
+  prepare:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.prepare.outputs.version }}
+      publish: ${{ steps.prepare.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: prepare
+        name: Validate explicit release request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(cat packaging/release-version.txt)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          grep -Fq "Current source milestone: $version." README.md
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          status=$(curl -sS --proto '=https' --max-time 30 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' -o "$RUNNER_TEMP/release-check.json" -w '%{http_code}' "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/v$version")
+          case "$status" in
+            404) echo 'publish=true' >> "$GITHUB_OUTPUT" ;;
+            200)
+              if jq -e '.draft == true' "$RUNNER_TEMP/release-check.json" >/dev/null; then
+                jq -e --arg commit "$GITHUB_SHA" '.target_commitish == $commit' "$RUNNER_TEMP/release-check.json" >/dev/null || { echo 'Existing draft belongs to a different commit.'; exit 1; }
+                echo 'Matching draft found; only identical assets can be resumed.'
+                echo 'publish=true' >> "$GITHUB_OUTPUT"
+              else
+                echo 'Release already published. Nothing to overwrite.'
+                echo 'publish=false' >> "$GITHUB_OUTPUT"
+              fi ;;
+            *) echo "Unexpected release lookup status $status"; exit 1 ;;
+          esac
+
+  linux:
+    needs: prepare
+    if: needs.prepare.outputs.publish == 'true'
+    name: Linux packages (${{ matrix.arch }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+          check-latest: false
+      - name: Package tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y rpm rpm2cpio cpio squashfs-tools desktop-file-utils patchelf curl file binutils
+      - run: go mod verify
+      - name: Build and validate packages
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          export SOURCE_DATE_EPOCH="$(git show -s --format=%ct "$GITHUB_SHA")"
+          bash packaging/linux-release.sh "$VERSION" "$ARCH" "$RUNNER_TEMP/nada-release"
+      - name: Verify packaged Linux executable in virtual X11
+        if: matrix.arch == 'amd64'
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          sudo apt-get install --no-install-recommends -y libgtk-3-0t64 libepoxy0 libharfbuzz0b libx11-6 libxkbcommon0 libfontconfig1 libgl1 libegl1 libasound2t64 libpulse0 dbus-daemon xvfb xauth xdotool openbox libgl1-mesa-dri
+          mkdir -p "$RUNNER_TEMP/nada-deb-smoke"
+          dpkg-deb -x "$RUNNER_TEMP/nada-release/nada_${VERSION}_amd64.deb" "$RUNNER_TEMP/nada-deb-smoke"
+          NADA_DESKTOP_BINARY="$RUNNER_TEMP/nada-deb-smoke/usr/bin/nada" sh scripts/check-linux-desktop.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/nada-release/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5
+
+  windows:
+    needs: prepare
+    if: needs.prepare.outputs.publish == 'true'
+    name: Windows portable (amd64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+          check-latest: false
+      - name: Windows resource tooling
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y binutils-mingw-w64-x86-64
+      - run: go mod verify
+      - name: Build Windows portable archive
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          NADA_REQUIRE_WIN_ICON: "1"
+        run: bash packaging/desktop-release.sh "$VERSION" windows amd64 "$RUNNER_TEMP/nada-release"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-amd64
+          path: ${{ runner.temp }}/nada-release/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5
+
+  macos:
+    needs: prepare
+    if: needs.prepare.outputs.publish == 'true'
+    name: macOS application (${{ matrix.arch }})
+    runs-on: macos-15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+          check-latest: false
+      - run: go mod verify
+      - name: Build macOS app archive
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+          NADA_REQUIRE_MAC_SIGN: "1"
+        run: bash packaging/desktop-release.sh "$VERSION" darwin "$ARCH" "$RUNNER_TEMP/nada-release"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: macos-${{ matrix.arch }}
+          path: ${{ runner.temp }}/nada-release/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5
+
+  publish:
+    needs: [prepare, linux, windows, macos]
+    if: needs.prepare.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          path: ${{ runner.temp }}/nada-assembled
+      - name: Publish only after all packages and source checks pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          ASSEMBLED: ${{ runner.temp }}/nada-assembled
+          EXPECTED_COMMIT: ${{ github.sha }}
+        run: bash packaging/publish-release.sh

@@ -1,6 +1,6 @@
 #!/bin/sh
-# Source-only GTK/X11 desktop smoke test in a disposable virtual display.
-# No real user config, media, account or release artifacts.
+# GTK/X11 desktop smoke in a disposable virtual display. A source build is
+# the default; release jobs may supply the verified extracted package binary.
 set -eu
 cd "$(dirname "$0")/.."
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/nada-desktop.XXXXXX")
@@ -9,7 +9,11 @@ trap cleanup EXIT HUP INT TERM
 mkdir -p "$work/config" "$work/cache" "$work/runtime" "$work/Music"
 chmod 700 "$work/runtime"
 export CGO_ENABLED=0 GOTOOLCHAIN=local
-go build -mod=readonly -buildvcs=false -o "$work/nada" .
+if [ -n "${NADA_DESKTOP_BINARY:-}" ]; then
+    install -m755 "$NADA_DESKTOP_BINARY" "$work/nada"
+else
+    go build -mod=readonly -buildvcs=false -o "$work/nada" .
+fi
 export WORK="$work" XDG_CONFIG_HOME="$work/config" XDG_CACHE_HOME="$work/cache" XDG_RUNTIME_DIR="$work/runtime"
 export LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=x11 XDG_SESSION_TYPE=x11
 unset NADA_API_ID NADA_API_HASH NADA_DB_KEY NADA_TDJSON
