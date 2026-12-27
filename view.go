@@ -24,9 +24,13 @@ func (a *app) view(c *ui.Context) {
 		a.publish()
 	}
 	a.prepare(c)
-	a.shortcutActions(c)
+	if !a.telegramOnboardingVisible() {
+		a.shortcutActions(c)
+	}
 	if !a.modal && !a.commandOpen && c.Shortcut(0, ui.KeyEscape) {
-		if a.mini {
+		if a.telegramOnboardingVisible() {
+			a.exitTelegramOnboarding()
+		} else if a.mini {
 			a.exitMini()
 		} else if a.metadataArtworkMenuOpen {
 			a.metadataArtworkMenuOpen = false
@@ -62,6 +66,11 @@ func (a *app) view(c *ui.Context) {
 	}
 	s.bg = a.canvasColor()
 	s.chrome()
+	if a.telegramOnboardingVisible() {
+		s.playbackSnapshot() // keep transport persistence and playback ticks while the player bar is hidden
+		s.telegramOnboarding()
+		return
+	}
 	if a.mini {
 		s.miniView()
 		return

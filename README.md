@@ -14,11 +14,11 @@
 
 Built in Go with MyGo. Its interface is native, not a bundled web engine. Local playback needs no online account. New profiles use local artwork only.
 
-**Current source milestone: 0.3.33.** The screenshots use fictitious metadata and bundled photographs. Source checks remain separate from the explicit desktop release workflow. Hosted GTK/X11 smoke verified native launch, mini resize (1218×785 → 420×220), restoring the original window and normal close. GNOME Wayland behavior still needs a physical test.
+**Current source milestone: 0.3.34.** The screenshots use fictitious metadata and bundled photographs. Source checks remain separate from the explicit desktop release workflow. Hosted GTK/X11 smoke verified native launch, mini resize (1218×785 → 420×220), restoring the original window and normal close. GNOME Wayland behavior still needs a physical test.
 
 ## Get started
 
-[**Download Nada 0.3.33**](https://github.com/ryandaaa/nada/releases/tag/v0.3.33) from GitHub Releases.
+[**Download Nada 0.3.34**](https://github.com/ryandaaa/nada/releases/tag/v0.3.34) from GitHub Releases.
 
 | Desktop | Format |
 | --- | --- |
@@ -121,6 +121,8 @@ Use Command instead of Ctrl where appropriate on macOS.
 New profiles are local-only. Embedded art and six bundled photographs work without network access. Opt-in online artwork can send artist and title to iTunes Search and a numeric seed to Picsum. Switching back to Local only cancels pending requests and clears remote in-memory artwork; requests already sent cannot be retracted.
 
 ## Optional Telegram source
+
+A native illustrated onboarding guides first-time connections through the application credentials, Telegram authentication, optional two-step verification and source selection. Existing saved credentials and encrypted catalogs are reused; established accounts with saved sources return directly to source management.
 
 This is experimental. Local playback requires no Telegram account. The connector loads TDLib dynamically on Linux and macOS. The Debian and RPM packages recommend a compatible distribution TDLib (Debian 13: libtdjson1.8.38; Fedora: tdlib >= 1.8.38). Install the local .deb using APT, or the RPM using DNF, and the package manager can install TDLib automatically. AppImage, portable and macOS builds use an installed TDLib; Windows Telegram remains unavailable.
 

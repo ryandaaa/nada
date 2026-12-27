@@ -1,11 +1,11 @@
-# Nada 0.3.33
+# Nada 0.3.34
 
-- Remove saved Telegram sources from Nada, with explicit confirmation and atomic catalog persistence. No Telegram messages, memberships or downloaded files are deleted. Playlist and like references are retained for re-adding sources.
-- Paste private t.me/c/ message links directly; Nada converts the channel ID automatically. Private invite links are checked only for already accessible permanent chats, without joining.
-- Telegram still downloads a complete file before playback and reuses its validated local cache. Progressive decoding is intentionally deferred until a separate cancellation-safe decoder is tested.
+- Native illustrated Telegram onboarding, with light and dark themes, focused steps and connection progress. Existing app credentials and saved accounts are reused; accounts with indexed sources return directly to management.
+- Phone and email authentication, verification codes, optional two-step password, explicit source selection, and retry/cancel states. Resending a phone code respects Telegram's reported availability and timeout. Closing setup never logs out or deletes credentials.
+- First-time source selection supports Saved Messages, public channel links and accessible private channel links without joining channels. The success page distinguishes indexing and catalog persistence failures.
 
 ## Install and limitations
 
-Choose the package matching your operating system and processor. On Debian 13, install the local .deb with APT recommendations enabled to install TDLib automatically. Fedora DNF can install the recommended TDLib. Portable Linux/macOS use an installed TDLib; Windows Telegram remains unavailable. Default public builds require a one-time user app ID/hash from my.telegram.org/apps. The owner verified real login and Saved Messages on Debian; private invite handling and source removal are tested with synthetic fixtures, not a real account.
+Choose your operating system and processor. Debian 13 supports installation of TDLib through APT recommendations. Fedora DNF can install the recommended TDLib; portable Linux/macOS require an installed TDLib. Windows Telegram remains unavailable. Default public builds require a one-time application ID/hash from my.telegram.org/apps. The new native interface and authentication requests are tested with synthetic TDLib events; no real credentials are used during CI. Existing real-login functionality was verified by the owner on Debian before this release. Progressive playback remains deferred; Telegram audio is fully downloaded and cached before playback.
 
-Linux packages require system GTK 3, graphics, fonts and audio runtimes. Windows is an unsigned portable ZIP. macOS requires 13+, ad-hoc signed and not notarized. Verify downloads with SHA256SUMS.txt.
+Linux needs GTK 3, graphics, fonts and audio runtimes. Windows is unsigned portable ZIP. macOS requires 13+, ad-hoc signed and not notarized. Verify downloads with SHA256SUMS.txt.

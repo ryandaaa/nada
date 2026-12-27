@@ -35,6 +35,7 @@ func TestLucideEmbeddedIcons(t *testing.T) {
 		names = append(names, name)
 	}
 	sort.Strings(names)
+	height := 48*((len(names)+6)/7) + 4
 	fonts()
 	for _, dark := range []bool{false, true} {
 		bg, ink := ui.Hex("#ffffff"), ui.Hex("#000000")
@@ -42,7 +43,7 @@ func TestLucideEmbeddedIcons(t *testing.T) {
 			bg, ink = ink, bg
 		}
 		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Size(560, 320).Background(bg).Gap(4).Children(func() {
+			ui.Column(c).Size(560, float32(height)).Background(bg).Gap(4).Children(func() {
 				for i := 0; i < len(names); i += 7 {
 					ui.Row(c).Gap(4).Children(func() {
 						for _, name := range names[i:min(i+7, len(names))] {
@@ -53,7 +54,7 @@ func TestLucideEmbeddedIcons(t *testing.T) {
 					})
 				}
 			})
-		}, 560, 320)
+		}, 560, height)
 		img := tt.Image()
 		counts := map[string]int{}
 		for _, name := range names {

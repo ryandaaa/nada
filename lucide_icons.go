@@ -29,6 +29,7 @@ var lucideNames = map[string]string{
 	"Expand": "maximize", "Remove": "minus", "Settings": "sliders-horizontal",
 	"Lyrics": "text-align-start", "More": "ellipsis", "Check": "check",
 	"Artists": "user-round", "Albums": "disc-3", "Collections back": "chevron-left",
+	"Onboarding back": "arrow-left", "Show secret": "eye", "Hide secret": "eye-off", "Bookmark": "bookmark", "Link": "link", "Lock": "lock",
 	"Forward": "chevron-right", "Mini player": "picture-in-picture-2",
 	"Restore player": "maximize-2", "Mini pin": "pin",
 }

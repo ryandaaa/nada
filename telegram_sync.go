@@ -424,6 +424,10 @@ func (a *app) telegramBindAccount(id int64) {
 	t.accountID = id
 	catalog, err := loadTGCatalog(a.dir, t.key, id)
 	t.catalog = catalog
+	// Reopening an existing account restores its saved sources directly.
+	if len(catalog.Sources) > 0 || err != nil {
+		t.active = false
+	}
 	t.catalogReadOnly = err != nil
 	t.files = map[string]int{} // TDLib numeric file IDs are session-scoped
 	t.cache = map[string]string{}
@@ -525,7 +529,14 @@ func (a *app) telegramAcceptSource(id int64, title string) {
 		}
 		t.catalog.Sources = append(t.catalog.Sources, telegramSource{ID: id, Name: name})
 		t.note = "Source saved."
-		a.telegramPersist()
+		saved := a.telegramPersist()
+		if t.active {
+			t.sourceAdded, t.sourceSaved = true, saved
+			t.chat = ""
+		}
+	} else if t.active {
+		t.sourceAdded, t.sourceSaved = true, !t.catalogReadOnly
+		t.chat = ""
 	}
 	a.telegramRefreshSource(id, false)
 }

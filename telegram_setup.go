@@ -6,16 +6,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
-
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 // A distribution may set its own registered application identity at build
@@ -216,6 +212,7 @@ func (a *app) clearTelegramSetupDraft() {
 	t := &a.tg
 	t.setupOpen, t.setupExisting = false, false
 	t.setupID, t.setupHash, t.setupKey = "", "", ""
+	t.showHash, t.showDatabaseKey = false, false
 }
 
 func (a *app) beginTelegramSetup() {
@@ -245,28 +242,4 @@ func (a *app) saveTelegramSetup() {
 	}
 	a.clearTelegramSetupDraft()
 	a.connectTelegramWith(v)
-}
-
-func (s screen) telegramSetupView() {
-	c, t := s.c, &s.tg
-	ui.Column(c).Gap(10).MaxWidth(540).Children(func() {
-		ui.TextInput(c.Key("telegram-api-id"), &t.setupID).Label("Telegram API ID").Placeholder("API ID").Font("Onest").Background(s.soft).TextColor(s.ink).Height(44).Radius(12).AutoFocus()
-		ui.TextInput(c.Key("telegram-api-hash"), &t.setupHash).Label("Telegram API hash").Placeholder("API hash").Password().Font("Onest").Background(s.soft).TextColor(s.ink).Height(44).Radius(12)
-		if t.setupExisting || t.setupKey != "" {
-			ui.TextInput(c.Key("telegram-db-key"), &t.setupKey).Label("Existing Telegram database key").Placeholder("Existing database key").Password().Font("Onest").Background(s.soft).TextColor(s.ink).Height(44).Radius(12)
-		}
-		s.text("Saved in your private local configuration.").FontSize(12).TextColor(s.mut)
-		ui.Row(c).Gap(8).Wrap().Children(func() {
-			s.action("Get API credentials", func() {
-				if s.win == nil {
-					return
-				}
-				if err := mygo.Shell.OpenExternal("https://my.telegram.org/apps"); err != nil {
-					t.note = fmt.Sprintf("Could not open Telegram: %v", err)
-				}
-			})
-			s.action("Cancel", func() { s.clearTelegramSetupDraft(); t.note = "" })
-			s.option("Save and connect", true, s.saveTelegramSetup)
-		})
-	})
 }

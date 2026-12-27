@@ -20,7 +20,7 @@ import (
 const (
 	mbOrigin            = "https://musicbrainz.org"
 	caaOrigin           = "https://coverartarchive.org"
-	mbAgent             = "Nada/0.3.33 (https://github.com/ryandaaa/nada)"
+	mbAgent             = "Nada/0.3.34 (https://github.com/ryandaaa/nada)"
 	mbSearchLimit       = 20
 	mbJSONLimit   int64 = 4 << 20
 	mbCoverLimit  int64 = 3 << 20

@@ -111,7 +111,7 @@ func TestTelegramSetupNative46(t *testing.T) {
 	if _, e := readTelegramSetup(a.dir); !errors.Is(e, errTelegramSetupMissing) {
 		t.Fatal("wrote before confirmation")
 	}
-	click19(t, tt, "Cancel")
+	click19(t, tt, "Close")
 	if a.tg.setupOpen {
 		t.Fatal("setup did not close")
 	}

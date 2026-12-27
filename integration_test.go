@@ -108,6 +108,7 @@ func TestUIJourney(t *testing.T) {
 	if !tt.HasText("Connect Telegram") {
 		t.Fatal(tt.Texts())
 	}
+	click("Close")
 	click("Home")
 	click("Search")
 	tt.Type("second")

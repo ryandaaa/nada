@@ -25,6 +25,7 @@ type tdClient struct {
 type object = map[string]any
 type tgState struct {
 	telegramSyncState
+	telegramOnboardingState
 	client                         *tdClient
 	state, input, chat, note, want string
 	setupOpen, setupExisting       bool
@@ -50,7 +51,14 @@ type tdEvent struct {
 	Type          string `json:"@type"`
 	Extra         string `json:"@extra"`
 	Authorization struct {
-		Type string `json:"@type"`
+		Type     string `json:"@type"`
+		CodeInfo struct {
+			Phone string `json:"phone_number"`
+			Next  *struct {
+				Type string `json:"@type"`
+			} `json:"next_type"`
+			Timeout int `json:"timeout"`
+		} `json:"code_info"`
 	} `json:"authorization_state"`
 	Code          int
 	ID            int64
@@ -122,7 +130,7 @@ func (a *app) connectTelegramWith(v telegramSetup) {
 		return
 	}
 	a.cancelTelegramExport()
-	*t = tgState{client: cl, state: "Connecting", api: v.APIID, hash: v.Hash, key: v.Key, files: map[string]int{}, cache: map[string]string{}, tracks: map[string]track{}}
+	*t = tgState{telegramOnboardingState: telegramOnboardingState{active: true}, client: cl, state: "Connecting", api: v.APIID, hash: v.Hash, key: v.Key, files: map[string]int{}, cache: map[string]string{}, tracks: map[string]track{}}
 	go func() {
 		defer cl.destroy(cl.id)
 		var lastProgress time.Time
@@ -169,6 +177,15 @@ func (a *app) connectTelegramWith(v telegramSetup) {
 	}()
 }
 func (a *app) handleTD(ev tdEvent) {
+	if a.tg.closing && ev.Type == "error" && ev.Extra == "close" {
+		a.tg.closing = false
+		a.tg.note = "Could not close Telegram. Retry closing setup."
+		return
+	}
+	if a.tg.closing && !(ev.Type == "updateAuthorizationState" && ev.Authorization.Type == "authorizationStateClosed") {
+		// Ignore stale authentication or source results after exiting setup.
+		return
+	}
 	if ev.Type == "updateFile" {
 		a.updateTelegramTransfer(ev.File, time.Now())
 		return
@@ -178,8 +195,21 @@ func (a *app) handleTD(ev tdEvent) {
 	}
 	t := &a.tg
 	cl := t.client
+	if strings.HasPrefix(ev.Extra, "auth:") && (t.authExtra == "" || ev.Extra != t.authExtra) {
+		return // late response from a previous authorization step
+	}
 	switch ev.Type {
+	case "ok":
+		if t.authExtra != "" && ev.Extra == t.authExtra && t.authResend {
+			t.authPending, t.authResend = false, false
+			t.authExtra = ""
+			t.note = "Code resend requested."
+		}
 	case "error":
+		if t.authExtra != "" && ev.Extra == t.authExtra {
+			t.authPending, t.authResend = false, false
+			t.authExtra = ""
+		}
 		if ev.Extra == t.want {
 			a.telegramPlaybackFail("Audio download failed. Open Telegram settings to retry.")
 		}
@@ -191,11 +221,31 @@ func (a *app) handleTD(ev tdEvent) {
 			a.cancelTelegramExport()
 		}
 		t.input = ""
+		t.authPending, t.authResend = false, false
+		t.authExtra = ""
+		t.showSecret = false
+		t.showHash = false
+		t.showDatabaseKey = false
+		t.canResend = false
+		if t.state == "WaitCode" {
+			if phone, ok := telegramPhoneNumber("Other", ev.Authorization.CodeInfo.Phone); ok {
+				t.sentPhone = phone
+			}
+			if ev.Authorization.CodeInfo.Next != nil && ev.Authorization.CodeInfo.Next.Type != "" {
+				t.canResend = true
+				t.resendAt = time.Now().Add(time.Duration(max(0, min(86400, ev.Authorization.CodeInfo.Timeout))) * time.Second)
+			}
+		} else if t.state == "WaitEmailCode" {
+			t.canResend = true
+			t.resendAt = time.Now()
+		} else if t.state == "Ready" {
+			t.sentPhone = ""
+		}
 		t.note = ""
 		switch t.state {
 		case "WaitTdlibParameters":
 			dir := filepath.Join(a.dir, "telegram")
-			cl.request("setTdlibParameters", "params", object{"api_id": t.api, "api_hash": t.hash, "database_directory": dir, "files_directory": filepath.Join(dir, "cache"), "database_encryption_key": t.key, "use_file_database": true, "use_message_database": true, "use_chat_info_database": true, "use_secret_chats": false, "system_language_code": "en", "device_model": "Nada Desktop", "application_version": "0.3.33"})
+			cl.request("setTdlibParameters", "params", object{"api_id": t.api, "api_hash": t.hash, "database_directory": dir, "files_directory": filepath.Join(dir, "cache"), "database_encryption_key": t.key, "use_file_database": true, "use_message_database": true, "use_chat_info_database": true, "use_secret_chats": false, "system_language_code": "en", "device_model": "Nada Desktop", "application_version": "0.3.34"})
 		case "Ready":
 			a.telegramReady()
 		case "Closed":
@@ -274,9 +324,7 @@ func (s screen) telegram() {
 		s.text(t.note)
 	}
 	if t.client == nil {
-		if t.setupOpen {
-			s.telegramSetupView()
-		} else if telegramSupported() {
+		if telegramSupported() {
 			s.action("Connect Telegram", s.connect)
 		} else {
 			s.text("Telegram unavailable on this build").TextColor(s.mut)
@@ -284,29 +332,6 @@ func (s screen) telegram() {
 		return
 	}
 	switch t.state {
-	case "WaitPhoneNumber", "WaitCode", "WaitPassword", "WaitEmailAddress", "WaitEmailCode":
-		prompt := map[string]string{"WaitPhoneNumber": "Phone with country code", "WaitCode": "Login code", "WaitPassword": "Two-step password", "WaitEmailAddress": "Email", "WaitEmailCode": "Email code"}[t.state]
-		field := ui.TextInput(c, &t.input).Font("Onest").Background(s.soft).TextColor(s.ink).Placeholder(prompt).Height(44).Radius(18).Padding(0, 14).BorderWidth(0)
-		if t.state != "WaitPhoneNumber" && t.state != "WaitEmailAddress" {
-			field.Password()
-		}
-		s.action("Continue", func() {
-			v := t.input
-			t.input = ""
-			t.note = ""
-			switch t.state {
-			case "WaitPhoneNumber":
-				t.client.request("setAuthenticationPhoneNumber", "auth", object{"phone_number": v})
-			case "WaitCode":
-				t.client.request("checkAuthenticationCode", "auth", object{"code": v})
-			case "WaitPassword":
-				t.client.request("checkAuthenticationPassword", "auth", object{"password": v})
-			case "WaitEmailAddress":
-				t.client.request("setAuthenticationEmailAddress", "auth", object{"email_address": v})
-			case "WaitEmailCode":
-				t.client.request("checkAuthenticationEmailCode", "auth", object{"code": object{"@type": "emailAddressAuthenticationCode", "code": v}})
-			}
-		})
 	case "Ready":
 		if t.accountID != 0 {
 			ui.Row(c).Wrap().Gap(10).Children(func() { s.action("Add Saved Messages", s.telegramAddSaved) })
