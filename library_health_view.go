@@ -184,7 +184,6 @@ func (s screen) libraryHealthView() {
 				s.action("Scan local library", s.startHealthScan)
 			}
 		})
-		s.text("Find duplicate files and possible duplicate tracks. Nada never deletes your music.").FontSize(13).TextColor(s.mut)
 		if s.healthJob != nil {
 			s.text("Checking local files…").TextColor(s.mut)
 			c.After(150 * time.Millisecond)
@@ -199,7 +198,7 @@ func (s screen) libraryHealthView() {
 		}
 		r := s.healthReport
 		if r == nil {
-			s.text("Only files with matching sizes are read for exact duplicate checks.").TextColor(s.mut).FontSize(12)
+			s.text("No scan yet.").TextColor(s.mut).FontSize(12)
 			return
 		}
 		s.text(fmt.Sprintf("%d indexed files checked, %s read", r.Scanned, healthSize(r.HashedBytes))).TextColor(s.mut).FontSize(12)
@@ -235,7 +234,7 @@ func (s screen) libraryHealthView() {
 			}
 		})
 		if s.healthTab == "Possible" {
-			s.text("Same artist and title only. These may be different recordings or editions.").FontSize(12).TextColor(s.mut)
+			s.text("Possible duplicates: matching artist and title, not audio.").FontSize(12).TextColor(s.mut)
 		}
 		if len(s.healthRows) == 0 {
 			s.text("No matches found in this scan.").TextColor(s.mut)

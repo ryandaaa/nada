@@ -282,7 +282,7 @@ func (s screen) musicBrainzView() {
 		s.action("Cancel request", s.cancelMusicBrainz)
 		return
 	}
-	ui.Text(c, "Search sends the entered title and artist to MusicBrainz. Choose a result to fill the editor, then review and save.").Font("Onest").FontSize(12).TextColor(s.mut).MaxLines(4)
+	ui.Text(c, "Title and artist are sent to MusicBrainz.").Font("Onest").FontSize(12).TextColor(s.mut).MaxLines(4)
 	field := func(key, label string, value *string) {
 		ui.TextInput(c.Key(key), value).Label(label).Placeholder(label).Font("Onest").Background(s.soft).TextColor(s.ink).BorderWidth(0).Radius(11).Padding(9, 12).Height(40)
 	}

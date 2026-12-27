@@ -935,7 +935,6 @@ func (a *app) commitBackupMerge(p backupMerge) error {
 func (s screen) backupPreferences() {
 	c := s.c
 	s.head("Library backup")
-	ui.Text(c, "Copy playlists, likes, local metadata, artwork and imported lyrics between Nada libraries. Audio, Telegram and listening history are excluded.").Font("Onest").FontSize(12).TextColor(s.mut)
 	ui.Row(c).Gap(10).Wrap().Children(func() {
 		s.action("Export backup", s.exportNadaBackup)
 		s.action("Import backup", s.importNadaBackup)

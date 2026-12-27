@@ -51,8 +51,7 @@ func (s screen) libraryScanDiagnosticsView() {
 			}
 		})
 		if s.scanning {
-			s.text("Scanning music folders…").TextColor(s.mut)
-			s.text("Showing the last completed scan until the refresh finishes.").FontSize(12).TextColor(s.mut)
+			s.text("Scanning… showing previous results").TextColor(s.mut)
 		}
 		if len(d.UnavailableRoots) > 0 {
 			message := fmt.Sprintf("%d folders excluded because their scans were incomplete.", len(d.UnavailableRoots))
@@ -78,7 +77,7 @@ func (s screen) libraryScanDiagnosticsView() {
 			if d.ScannedRoots > 0 {
 				s.text("No skipped audio files in available folders.").TextColor(s.mut)
 			} else if !s.scanning && len(d.UnavailableRoots) == 0 {
-				s.text("Refresh the library to see scan diagnostics.").TextColor(s.mut)
+				s.text("No scan yet.").TextColor(s.mut)
 			}
 			return
 		}

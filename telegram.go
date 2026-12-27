@@ -232,11 +232,11 @@ func (s screen) telegram() {
 	t := &s.tg
 	c := s.c
 	s.head("Telegram")
-	ui.Text(c, "Read-only audio from sources you select; metadata is stored in an encrypted local catalog.").Font("Onest").FontSize(13).TextColor(s.mut)
 	if t.note != "" {
 		s.text(t.note)
 	}
 	if t.client == nil {
+		ui.Text(c, "Read-only access to selected audio sources; encrypted local catalog.").Font("Onest").FontSize(12).TextColor(s.mut)
 		s.action("Connect Telegram", s.connect)
 		return
 	}

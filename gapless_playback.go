@@ -260,13 +260,11 @@ func (a *app) setGapless(enabled bool) {
 }
 
 func (s screen) gaplessPreferences() {
-	s.text("Gapless playback (experimental)").Font("Onest Bold").FontSize(13)
+	s.text("Gapless playback (experimental)").Font("Onest Bold").FontSize(13).Tooltip("Local WAV/FLAC at 1x on next playback. EQ, ReplayGain, repeat, shuffle and sleep use regular transitions.")
 	ui.Row(s.c).Gap(8).Children(func() {
 		s.option("Off", !s.GaplessEnabled, func() { s.setGapless(false) })
 		s.option("On", s.GaplessEnabled, func() { s.setGapless(true) })
 	})
-	s.text("Compatible local WAV/FLAC at 1x, starting with the next playback.").FontSize(12).TextColor(s.mut)
-	s.text("EQ, ReplayGain, repeat, shuffle and sleep use regular transitions.").FontSize(12).TextColor(s.mut)
 	if r := s.gaplessActive(); r != nil {
 		s.text("Continuous lossless playback active").FontSize(12).TextColor(s.mut)
 	}

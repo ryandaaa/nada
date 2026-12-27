@@ -125,7 +125,6 @@ func (s screen) telegramCacheView() {
 				s.action("Refresh list", s.startTelegramCacheReview)
 			}
 		})
-		s.text("Validated local copies in your indexed Telegram sources. Telegram messages remain untouched.").FontSize(13).TextColor(s.mut)
 		if t.cacheRemoveMessage != "" {
 			s.text(t.cacheRemoveMessage).TextColor(s.mut)
 		}

@@ -183,7 +183,7 @@ func (s screen) telegramAutoOptions() {
 		return
 	}
 	ui.Row(s.c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-		s.text("Auto-refresh metadata").Font("Onest Bold").FontSize(13)
+		s.text("Auto-refresh metadata").Font("Onest Bold").FontSize(13).Tooltip("Saved sources only while Nada is open.")
 		for _, v := range []int{0, 15, 30, 60} {
 			label := "Off"
 			if v > 0 {
@@ -192,5 +192,4 @@ func (s screen) telegramAutoOptions() {
 			s.option(label, t.catalog.AutoRefreshMinutes == v, func() { s.setTelegramAuto(v, time.Now()) })
 		}
 	})
-	s.text("Saved sources only while Nada is open. Audio must be downloaded before playback.").FontSize(12).TextColor(s.mut)
 }

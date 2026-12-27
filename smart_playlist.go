@@ -122,11 +122,9 @@ func (a *app) updateSmartRule(p *playlist, rule string) bool {
 func (s screen) smartCreatePage() {
 	c := s.c
 	s.head("New smart playlist")
-	s.text("The playlist follows your library and updates when matching tracks change.").TextColor(s.mut).FontSize(13)
 	ui.Column(c).MaxWidth(780).Gap(10).Children(func() {
 		ui.TextInput(c.Key("smart-name"), &s.draft).Label("Smart playlist name").Placeholder("Playlist name").Font("Onest").TextColor(s.ink).Background(s.soft).Height(44).Radius(12).AutoFocus()
 		ui.TextInput(c.Key("smart-query"), &s.smartDraftRule).Label("Smart playlist rule").Placeholder(`genre:ambient liked:yes`).Font("Onest").TextColor(s.ink).Background(s.soft).Height(44).Radius(12).Tooltip(librarySearchHelp)
-		s.text(`Examples: format:flac, duration:>=5m, plays:0`).FontSize(12).TextColor(s.mut)
 		if s.msg != "" {
 			s.text(s.msg).TextColor(s.mut).FontSize(13)
 		}

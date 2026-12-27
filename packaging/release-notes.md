@@ -6,6 +6,7 @@ A local-first native desktop music player, with refinements to discovery and pla
 - Cleaner lyrics panel: compact options menu, clearer synchronization delay and fullscreen lyrics.
 - Find track metadata through MusicBrainz, review suggestions, and optionally fetch the album cover from Cover Art Archive before saving. Online lookups are manual; metadata is not changed without confirmation.
 - Double-click a song in a main track list to play it, or use the existing play button. A single click still opens song details.
+- Removes redundant instructional copy throughout the app; relevant limitations remain in tooltips or contextual warnings. Technical audio details are available in the metadata editor, not the main track panel.
 - Keeps the playback tools, playlists, local library, offline lyrics and optional Telegram file cache from 0.3.30.
 
 ## Install

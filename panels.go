@@ -65,7 +65,10 @@ func (s screen) workspace() {
 			}
 			box.Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Children(func() {
-					s.text(s.leaving).Font("Onest Bold").FontSize(20).Grow(1)
+					heading := s.text(s.leaving).Font("Onest Bold").FontSize(20).Grow(1)
+					if s.leaving == "Edit metadata" {
+						heading.Tooltip("Changes stay in Nada; original audio files are unchanged.")
+					}
 					if s.leaving == "Lyrics" && s.panel == "Lyrics" && s.Last != "" && !s.lrclibOpen {
 						s.lyricsMenu()
 					}

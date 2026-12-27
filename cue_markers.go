@@ -480,14 +480,11 @@ func (s screen) cueMarkers(k string, d time.Duration) {
 			ui.Text(c, s.cueMessage).Font("Onest").TextColor(s.ink).FontSize(12)
 		}
 		if status == "" && k == s.Last {
-			if len(set.Markers) == 0 {
-				s.text("Add at the current position.").TextColor(s.mut).FontSize(12)
-			}
 			if len(set.Markers) >= cueMaxPerTrack {
 				s.text("16 markers maximum").TextColor(s.mut).FontSize(12)
 			}
 		} else if status == "" && k != s.Last {
-			ui.Text(c, "Select this as the current track before seeking to a marker.").Font("Onest").TextColor(s.mut).FontSize(12)
+			ui.Text(c, "Play this track to seek.").Font("Onest").TextColor(s.mut).FontSize(12)
 		}
 		if hasSet && validCueSet(set) {
 			for _, marker := range set.Markers {

@@ -491,7 +491,7 @@ func (s screen) metadataEditor() {
 			})
 		})
 		if bulk {
-			ui.Text(c, "Leave fields blank to keep existing values.").Font("Onest").FontSize(12).TextColor(s.mut)
+			ui.Text(c, "Blank fields stay unchanged.").Font("Onest").FontSize(12).TextColor(s.mut)
 		}
 		field := func(key string, value *string, compact ...bool) {
 			col := ui.Column(c.Key("field:" + key)).Gap(5)

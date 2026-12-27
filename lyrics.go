@@ -352,7 +352,7 @@ func (s screen) lines() {
 func (s screen) lyricView() {
 	c := s.c
 	if s.Last == "" {
-		s.text("Play a track to view its lyrics.").TextColor(s.mut)
+		s.text("No track playing.").TextColor(s.mut)
 		return
 	}
 	if s.lrclibOpen && s.lrclibScopeValid() {

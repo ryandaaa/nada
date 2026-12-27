@@ -199,13 +199,15 @@ func (s screen) appearanceSettingsPage() {
 			s.option(label, s.Zoom == v, func() { s.Zoom = v; s.save() })
 		}
 	})
-	s.text(fmt.Sprintf("Effective scale %.0f%% (limited by window size)", 100*c.Zoom())).TextColor(s.mut)
+	if s.Zoom > 0 && c.Zoom()+0.005 < s.Zoom {
+		s.text(fmt.Sprintf("Effective scale %.0f%% (window limit)", 100*c.Zoom())).TextColor(s.mut)
+	}
 	s.spectrumPreferences()
 }
 func (s screen) playbackSettingsPage() {
 	c := s.c
 	s.head("Playback")
-	s.text("ReplayGain").Font("Onest Bold").FontSize(13)
+	s.text("ReplayGain").Font("Onest Bold").FontSize(13).Tooltip("Normalize volume using existing gain tags.")
 	ui.Row(c).Wrap().Gap(8).Children(func() {
 		for _, mode := range []string{"Off", "Track", "Album"} {
 			s.option(mode, s.ReplayGainMode == mode || mode == "Off" && s.ReplayGainMode == "", func() {
@@ -221,7 +223,6 @@ func (s screen) playbackSettingsPage() {
 			})
 		}
 	})
-	s.text("Normalize using existing gain tags. No changes to your audio files.").FontSize(12).TextColor(s.mut)
 	if s.ReplayGainMode != "" && s.ReplayGainMode != "Off" && s.Last != "" {
 		s.text("Current track: " + s.songs[s.Last].Gain.status(s.ReplayGainMode)).FontSize(12).TextColor(s.mut)
 	}
@@ -235,7 +236,7 @@ func (s screen) librarySettingsPage() {
 	s.head("Library")
 	s.libraryFolders()
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		s.text("Automatically watch music folders").Grow(1)
+		s.text("Automatically watch music folders").Grow(1).Tooltip("New or changed audio is indexed automatically; Refresh re-reads tags.")
 		s.option(map[bool]string{true: "Off", false: "On"}[s.DisableFolderWatch], !s.DisableFolderWatch, func() {
 			s.DisableFolderWatch = !s.DisableFolderWatch
 			s.save()
@@ -244,7 +245,6 @@ func (s screen) librarySettingsPage() {
 			}
 		})
 	})
-	ui.Text(c, "New or changed audio is indexed automatically. Cached metadata speeds up startup; Refresh re-reads tags. Original files are unchanged.").Font("Onest").FontSize(12).TextColor(s.mut)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() { s.text("Playlist portability").Grow(1); s.action("Import M3U", s.importM3U) })
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() { s.text("Telegram library").Grow(1); s.action("Manage Telegram", func() { s.nav("Telegram") }) })
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -261,7 +261,7 @@ func (s screen) privacySettingsPage() {
 	c := s.c
 	s.head("Privacy")
 	s.text("Fullscreen backgrounds").Font("Onest Bold")
-	ui.Text(c, "Online artwork sends title and artist to iTunes Search. Picsum receives only a number.").Font("Onest").FontSize(12).TextColor(s.mut)
+	ui.Text(c, "Online: title and artist sent to iTunes Search; Picsum receives a number.").Font("Onest").FontSize(12).TextColor(s.mut)
 	ui.Row(c).Gap(8).Children(func() {
 		s.option("Online", !s.NoOnlineArt, func() { s.setOnlineArt(true); s.save() })
 		s.option("Local only", s.NoOnlineArt, func() { s.setOnlineArt(false); s.save() })

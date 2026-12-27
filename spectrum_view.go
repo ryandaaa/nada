@@ -49,11 +49,10 @@ func (a *app) currentSpectrumBands() ([spectrumBands]float32, bool) {
 
 func (s screen) spectrumPreferences() {
 	ui.Row(s.c).Gap(8).AlignItems(ui.Center).Children(func() {
-		s.text("Immersive source spectrum").Grow(1)
+		s.text("Immersive source spectrum").Grow(1).Tooltip("Decoded source frequencies, not a mixed-output meter.")
 		s.option("Off", !s.SpectrumEnabled, func() { s.setSpectrum(false) })
 		s.option("On", s.SpectrumEnabled, func() { s.setSpectrum(true) })
 	})
-	s.text("Shows decoded audio frequencies in fullscreen. Not a mixed-output meter.").TextColor(s.mut).FontSize(12)
 }
 
 func (s screen) stageSpectrum() {

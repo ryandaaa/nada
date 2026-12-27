@@ -436,7 +436,7 @@ func (a *app) crossfadeEnded(p *audio.Player) bool {
 
 func (s screen) crossfadePreferences() {
 	c := s.c
-	s.text("Crossfade (experimental)").Font("Onest Bold").FontSize(13)
+	s.text("Crossfade (experimental)").Font("Onest Bold").FontSize(13).Tooltip("Local and cached tracks at 1x; shuffle, repeat and sleep timers use regular transitions.")
 	ui.Row(c).Wrap().Gap(8).Children(func() {
 		for _, seconds := range []int{0, 2, 4, 6, 8, 10} {
 			label := "Off"
@@ -456,5 +456,4 @@ func (s screen) crossfadePreferences() {
 			})
 		}
 	})
-	s.text("Overlap local and cached tracks at 1x. Shuffle, repeat and sleep timers use regular transitions.").FontSize(12).TextColor(s.mut)
 }

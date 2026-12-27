@@ -435,7 +435,7 @@ func eqDBLabel(v float64) string {
 func (s screen) equalizerPreferences() {
 	c := s.c
 	ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-		s.text("Equalizer (experimental)").Font("Onest Bold").FontSize(13).Grow(1)
+		s.text("Equalizer (experimental)").Font("Onest Bold").FontSize(13).Grow(1).Tooltip("Changes follow the decoded buffer (about one second). Out-of-range bands are skipped.")
 		label := "EQ off"
 		if s.EqualizerEnabled {
 			label = "EQ on"
@@ -464,7 +464,6 @@ func (s screen) equalizerPreferences() {
 			})
 		}
 	})
-	s.text("Live changes follow the decoded buffer (about 1 second). Out-of-range bands are skipped.").TextColor(s.mut).FontSize(12)
 }
 
 func (s screen) equalizerSlider(label string, v *float64) ui.Element {

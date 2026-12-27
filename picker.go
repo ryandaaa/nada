@@ -243,7 +243,7 @@ func (s screen) modalView() {
 				ui.Scroll(c).Grow(1).Basis(0).Gap(12).Children(func() {
 					if len(filtered) == 0 {
 						if len(s.pending) == 0 {
-							s.text("Create your first playlist below.")
+							s.text("No playlists yet.")
 						} else {
 							s.text("No matching playlists")
 						}

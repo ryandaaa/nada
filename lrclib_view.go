@@ -196,7 +196,7 @@ func (s screen) lrclibView() {
 		s.text("LRCLIB").Font("Onest Bold").Grow(1)
 		s.action("Back", s.cancelLRCLIB)
 	})
-	ui.Text(c, "Search sends these fields to LRCLIB. Only selected lyrics are saved locally.").Font("Onest").FontSize(12).TextColor(s.mut).MaxLines(3)
+	ui.Text(c, "Title and artist are sent to LRCLIB.").Font("Onest").FontSize(12).TextColor(s.mut).MaxLines(3)
 	if s.lrclibJob != nil {
 		msg := "Searching LRCLIB…"
 		if s.lrclibJob.saveID != 0 {
@@ -231,7 +231,7 @@ func (s screen) lrclibView() {
 		return
 	}
 	if len(s.lyrics) > 0 {
-		ui.Text(c, "Saving replaces active lyrics. Original sidecar files remain unchanged.").Font("Onest").FontSize(12).TextColor(s.mut).MaxLines(3)
+		ui.Text(c, "Replaces active lyrics; original sidecar unchanged.").Font("Onest").FontSize(12).TextColor(s.mut).MaxLines(3)
 	}
 	ui.List(c.Key("lrclib-results"), &s.lrclibList, len(s.lrclibRows), func(i int) {
 		r := s.lrclibRows[i]
