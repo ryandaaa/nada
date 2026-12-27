@@ -267,9 +267,12 @@ func (a *app) upNext() []string { return a.cachedUpcomingKeys() }
 func (s screen) queueView() {
 	c := s.c
 	if t, ok := s.songs[s.Last]; ok {
-		s.text("Now playing").TextColor(s.mut)
-		s.head(t.Title)
-		s.text(t.Artist).TextColor(s.mut)
+		ui.Column(c).Gap(5).Children(func() {
+			s.head(t.Title)
+			if t.Artist != "" {
+				s.text(t.Artist).TextColor(s.mut)
+			}
+		})
 	}
 	next := s.upNext()
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {

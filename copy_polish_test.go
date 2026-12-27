@@ -53,6 +53,12 @@ func TestQueueGripHoverAndKeyboard46(t *testing.T) {
 	a.show("Queue")
 	tt := ui.NewTester(a.view, 1520, 960)
 	tt.Advance(time.Second)
+	if tt.HasText("Now playing") {
+		t.Fatal("redundant current-track subtitle remains in queue")
+	}
+	if !tt.HasText("one") || !tt.HasText("Artist") {
+		t.Fatal("current track information missing")
+	}
 	tt.Move(500, 20)
 	tt.Advance(time.Second)
 	if tt.HasText("Queue drag grip") {

@@ -3,7 +3,7 @@
 - Telegram setup is available in Nada; enter your registered app ID and hash once and receive a generated local database key for new profiles. Existing databases keep their original key. Existing environment settings remain supported.
 - Debian and RPM packages recommend compatible TDLib from distribution repositories. APT or DNF can install it alongside Nada; the connector discovers supported system libraries without an explicit path.
 - Accept public t.me and telegram.me channel links as well as existing @names and chat IDs. Private invite links are not joined automatically.
-- The queue grip appears on hover/focus and supports drag or keyboard arrows. Track details no longer repeat the genre; Play/Add to playlist sits above the waveform.
+- The queue grip appears on hover/focus and supports drag or keyboard arrows. The current track is shown without a redundant heading. Track details no longer repeat the genre; Play/Add to playlist sits above the waveform.
 
 ## Install and limitations
 
