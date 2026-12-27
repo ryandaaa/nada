@@ -20,7 +20,7 @@ import (
 
 const (
 	lrclibOrigin     = "https://lrclib.net"
-	lrclibUserAgent  = "Nada/0.3.32 (https://github.com/ryandaaa/nada)"
+	lrclibUserAgent  = "Nada/0.3.33 (https://github.com/ryandaaa/nada)"
 	lrclibSearchCap  = 256 << 10
 	lrclibRecordCap  = 4 << 20
 	lrclibMaxResults = 20

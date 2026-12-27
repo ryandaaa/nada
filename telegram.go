@@ -52,16 +52,17 @@ type tdEvent struct {
 	Authorization struct {
 		Type string `json:"@type"`
 	} `json:"authorization_state"`
-	Code     int
-	ID       int64
-	Title    string
-	ChatID   int64 `json:"chat_id"`
-	Size     int64
-	Local    tdSyncLocal
-	File     tdSyncFile
-	Content  tdSyncContent
-	Messages []tdSyncMessage
-	NextFrom int64 `json:"next_from_message_id"`
+	Code          int
+	ID            int64
+	Title         string
+	ChatID        int64 `json:"chat_id"`
+	AccessibleFor int   `json:"accessible_for"`
+	Size          int64
+	Local         tdSyncLocal
+	File          tdSyncFile
+	Content       tdSyncContent
+	Messages      []tdSyncMessage
+	NextFrom      int64 `json:"next_from_message_id"`
 }
 
 func (a *app) connect() {
@@ -194,7 +195,7 @@ func (a *app) handleTD(ev tdEvent) {
 		switch t.state {
 		case "WaitTdlibParameters":
 			dir := filepath.Join(a.dir, "telegram")
-			cl.request("setTdlibParameters", "params", object{"api_id": t.api, "api_hash": t.hash, "database_directory": dir, "files_directory": filepath.Join(dir, "cache"), "database_encryption_key": t.key, "use_file_database": true, "use_message_database": true, "use_chat_info_database": true, "use_secret_chats": false, "system_language_code": "en", "device_model": "Nada Desktop", "application_version": "0.3.32"})
+			cl.request("setTdlibParameters", "params", object{"api_id": t.api, "api_hash": t.hash, "database_directory": dir, "files_directory": filepath.Join(dir, "cache"), "database_encryption_key": t.key, "use_file_database": true, "use_message_database": true, "use_chat_info_database": true, "use_secret_chats": false, "system_language_code": "en", "device_model": "Nada Desktop", "application_version": "0.3.33"})
 		case "Ready":
 			a.telegramReady()
 		case "Closed":

@@ -506,6 +506,7 @@ func (a *app) nav(page string) {
 	}
 	a.tg.input = ""
 	if page != "Telegram" {
+		a.tg.removeSourceConfirm = 0
 		a.clearTelegramSetupDraft()
 	}
 	a.cached = false

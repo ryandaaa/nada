@@ -119,21 +119,22 @@ type telegramSyncState struct {
 	telegramCacheRemovalState
 	telegramCacheReviewState
 	telegramAutoState
-	accountID        int64
-	catalog          telegramCatalog
-	syncJob          *telegramSyncJob
-	syncQueue        []int64
-	serial           uint64
-	accountExtra     string
-	addExtra         string
-	addLabel         string
-	addID            int64
-	playExtra        string
-	playKey          string
-	playFileID       int
-	downloadOnly     bool
-	transferProgress telegramTransferProgress
-	catalogReadOnly  bool
+	accountID           int64
+	catalog             telegramCatalog
+	syncJob             *telegramSyncJob
+	syncQueue           []int64
+	serial              uint64
+	accountExtra        string
+	addExtra            string
+	addLabel            string
+	addID               int64
+	playExtra           string
+	playKey             string
+	playFileID          int
+	downloadOnly        bool
+	transferProgress    telegramTransferProgress
+	catalogReadOnly     bool
+	removeSourceConfirm int64
 }
 
 func telegramTrackKey(chat, message int64) string {
@@ -477,7 +478,16 @@ func (a *app) telegramAddSource(name string) {
 		t.note = err.Error()
 		return
 	}
+	raw := name
 	name = normalized
+	if strings.HasPrefix(name, "https://t.me/+") {
+		t.addExtra, t.addLabel, t.addID = t.syncExtra("invite"), "Private channel", 0
+		if t.chat == raw {
+			t.chat = ""
+		}
+		t.client.request("checkChatInviteLink", t.addExtra, object{"invite_link": name})
+		return
+	}
 	if strings.HasPrefix(name, "@") {
 		username := strings.TrimPrefix(name, "@")
 		if username == "" || len(username) > 64 || strings.IndexFunc(username, func(r rune) bool {
@@ -942,7 +952,19 @@ func (a *app) handleTelegramSync(ev tdEvent) bool {
 			t.note = "Could not verify the connected Telegram account. Retry account check."
 		}
 	case ev.Extra == t.addExtra && t.addExtra != "":
-		if ev.Type == "chat" && t.state == "Ready" && t.accountID != 0 {
+		if strings.HasPrefix(t.addExtra, tgExtraPrefix+"invite:") {
+			// Invite previews are not permission to join or download.
+			// Only an already accessible permanent chat can be added.
+			t.addExtra, t.addID = "", 0
+			if ev.Type != "chatInviteLinkInfo" || t.state != "Ready" || t.accountID == 0 ||
+				ev.ChatID >= 0 || !validTGChat(ev.ChatID) || ev.AccessibleFor != 0 {
+				t.addLabel = ""
+				t.note = "Join this channel in Telegram first, then add its link."
+				return true
+			}
+			t.addExtra, t.addID = t.syncExtra("source"), ev.ChatID
+			t.client.request("getChat", t.addExtra, object{"chat_id": ev.ChatID})
+		} else if ev.Type == "chat" && t.state == "Ready" && t.accountID != 0 {
 			a.telegramAcceptSource(ev.ID, ev.Title)
 		} else {
 			t.addExtra, t.addLabel, t.addID = "", "", 0
@@ -1011,6 +1033,10 @@ func (s screen) telegramSources() {
 					s.text(fmt.Sprintf("%d %s, %d cached", n, unit, cached[src.ID])).FontSize(12).TextColor(s.mut)
 				})
 				ui.Row(c).Wrap().Gap(8).Children(func() {
+					if t.removeSourceConfirm == src.ID {
+						s.telegramRemoveSourceRow(src)
+						return
+					}
 					if !busy {
 						label := "Refresh"
 						if src.RefreshFrom != 0 {
@@ -1020,6 +1046,7 @@ func (s screen) telegramSources() {
 						if src.OlderFrom != 0 && !src.OlderComplete {
 							s.action("Load older", func() { s.telegramRefreshSource(src.ID, true) })
 						}
+						s.telegramRemoveSourceRow(src)
 					}
 				})
 			})

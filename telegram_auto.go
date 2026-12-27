@@ -100,7 +100,7 @@ func (a *app) telegramAutoTick(now time.Time) bool {
 		t.autoNext = now.Add(interval)
 		return false
 	}
-	if now.Before(t.autoNext) || t.syncJob != nil || t.addExtra != "" || len(t.syncQueue) > 0 || t.want != "" || t.cacheRemove != nil {
+	if now.Before(t.autoNext) || t.removeSourceConfirm != 0 || t.syncJob != nil || t.addExtra != "" || len(t.syncQueue) > 0 || t.want != "" || t.cacheRemove != nil {
 		return false
 	}
 	if len(t.catalog.Records) >= tgMaxRecords {
