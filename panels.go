@@ -165,17 +165,11 @@ func (s screen) trackMetadata(t track, key string) {
 				}
 			})
 		}
-		for _, fields := range [][3]string{{t.Album, t.Genre, ""}, t.Quality} {
-			if fields == [3]string{} {
-				continue
-			}
+		if t.Album != "" || t.Genre != "" {
 			ui.Row(c).Wrap().Gap(12).Children(func() {
-				for i, v := range fields {
+				for _, v := range []string{t.Album, t.Genre} {
 					if v != "" {
-						el := s.text(v).FontSize(12).TextColor(s.mut)
-						if i == 0 && fields == t.Quality {
-							el.Font("Onest Bold")
-						}
+						s.text(v).FontSize(12).TextColor(s.mut)
 					}
 				}
 			})

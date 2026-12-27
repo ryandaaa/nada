@@ -477,7 +477,6 @@ func (s screen) metadataEditor() {
 		if bulk {
 			s.head(fmt.Sprintf("%d tracks", len(d.keys)))
 		}
-		ui.Text(c, "Changes are saved in Nada only. Original audio files stay unchanged.").Font("Onest").FontSize(12).TextColor(s.mut)
 		if !bulk {
 			s.action("Find metadata", s.openMusicBrainz)
 		}
@@ -524,6 +523,20 @@ func (s screen) metadataEditor() {
 				field("Track no.", &d.number, true)
 			}
 		})
+		if !bulk {
+			if t, ok := s.songs[d.keys[0]]; ok && t.Quality != [3]string{} {
+				ui.Column(c).Gap(5).Children(func() {
+					s.text("Audio format").TextColor(s.mut).FontSize(12)
+					ui.Row(c).Wrap().Gap(12).Children(func() {
+						for _, v := range t.Quality {
+							if v != "" {
+								s.text(v)
+							}
+						}
+					})
+				})
+			}
+		}
 		if d.message != "" {
 			ui.Text(c, d.message).Font("Onest").FontSize(13).TextColor(s.ink)
 		}
