@@ -14,11 +14,11 @@
 
 Built in Go with MyGo. Its interface is native, not a bundled web engine. Local playback needs no online account. New profiles use local artwork only.
 
-**Current source milestone: 0.3.30.** Main also contains unreleased interface and metadata lookup improvements. The screenshots use fictitious metadata and bundled photographs. Source checks remain separate from the explicit desktop release workflow. Hosted GTK/X11 smoke verified native launch, mini resize (1218×785 → 420×220), restoring the original window and normal close. GNOME Wayland behavior still needs a physical test.
+**Current source milestone: 0.3.31.** The screenshots use fictitious metadata and bundled photographs. Source checks remain separate from the explicit desktop release workflow. Hosted GTK/X11 smoke verified native launch, mini resize (1218×785 → 420×220), restoring the original window and normal close. GNOME Wayland behavior still needs a physical test.
 
 ## Get started
 
-[**Download Nada 0.3.30**](https://github.com/ryandaaa/nada/releases/tag/v0.3.30) from GitHub Releases.
+[**Download Nada 0.3.31**](https://github.com/ryandaaa/nada/releases/tag/v0.3.31) from GitHub Releases.
 
 | Desktop | Format |
 | --- | --- |

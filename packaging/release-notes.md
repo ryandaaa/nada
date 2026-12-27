@@ -1,15 +1,17 @@
-# Nada 0.3.30
+# Nada 0.3.31
 
-Local-first native desktop music player. This is the first packaged preview for Linux, Windows and macOS.
+A local-first native desktop music player, with refinements to discovery and playback.
 
-- Manual LRCLIB search and local offline lyrics, plus optional fullscreen synchronized lyrics.
-- Playback tools, playlists, local metadata, portable backup and multi-folder library.
-- Experimental optional Telegram file download/cache; no Spotify streaming service.
+- Animated search tips inside the search field, with examples of advanced search.
+- Cleaner lyrics panel: compact options menu, clearer synchronization delay and fullscreen lyrics.
+- Find track metadata through MusicBrainz, review suggestions, and optionally fetch the album cover from Cover Art Archive before saving. Online lookups are manual; metadata is not changed without confirmation.
+- Double-click a song in a main track list to play it, or use the existing play button. A single click still opens song details.
+- Keeps the playback tools, playlists, local library, offline lyrics and optional Telegram file cache from 0.3.30.
 
 ## Install
 
-Choose the asset matching your operating system and processor. Linux packages require the system GTK 3, graphics, fonts and audio runtime libraries; AppImage is not a fully self-contained distro-independent bundle. Windows is an unsigned portable executable in a ZIP; extract it first. macOS requires 13 or newer; the application bundle is ad-hoc signed, not notarized; Gatekeeper may require approval for the app. No installer claims are made for untested desktops.
+Choose the asset matching your operating system and processor. Linux packages require system GTK 3, graphics, fonts and audio runtime libraries; AppImage is not a fully self-contained distro-independent bundle. Windows is an unsigned portable executable in a ZIP; extract it first. macOS requires 13 or newer; the application bundle is ad-hoc signed, not notarized; Gatekeeper may require approval for the app.
 
-Source checks cover Linux, Windows and macOS core behavior, including native Linux X11 smoke. Physical GNOME Wayland, Windows/macOS desktop GUI and sound-device tests remain pending. Telegram requires separate credentials/TDLib setup on supported platforms.
+Physical GNOME Wayland, Windows/macOS desktop GUI and sound-device tests remain pending. MusicBrainz and cover lookup have simulated integration tests; live provider access on the user's machine remains to be verified. Telegram requires separate credentials/TDLib setup on supported platforms.
 
 Verify downloads with SHA256SUMS.txt.
