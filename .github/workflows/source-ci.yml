@@ -55,13 +55,13 @@ jobs:
         run: |
           runtime=$(mktemp -d "$RUNNER_TEMP/nada-dbus.XXXXXX")
           trap 'rm -rf "$runtime"' EXIT
-          XDG_RUNTIME_DIR="$runtime" dbus-run-session -- env NADA_TEST_DBUS=1 go test -mod=readonly -count=1 -timeout 2m -run '^TestMPRIS$' .
+          XDG_RUNTIME_DIR="$runtime" dbus-run-session -- env NADA_TEST_DBUS=1 go test -mod=readonly -count=1 -timeout 2m -run '^TestMPRIS$' ./internal/app
       - name: Focused race checks
         env:
           CGO_ENABLED: '1'
         run: >-
           go test -mod=readonly -race -count=1 -timeout 8m
-          -run '^(TestSpectrum|TestABLoop|TestStateWriter|TestAppBackgroundPersistence|TestAppWriterTransactionalRollback|TestGapless|TestLibraryWatcher|TestLibraryIndex|TestApplyWatchResult|TestMetadataIndexCache|TestLibraryHealth|TestMultiRoot|TestMultipleLibraryRoots|TestRootIdentity|TestOfflineRoot|TestQueuePlaylist|TestTelegramCache|TestOnlineArt|TestMini|TestNumeric|TestCommand|TestSmart|TestTelegramExport|TestLibraryDiagnostics|TestCue|TestDuplicatePlaylist|TestViewSort|TestBounded|TestPlaylistCover|TestMP4Timing|TestPlaylistOverview|TestOverviewCover|TestCanvasTextContrast|TestLucide|TestPlaybackRootTicket|TestLRCLIB|TestFullscreenLyrics|TestSearchHint|TestLyricsCompactControls|TestMusicBrainz|TestTrackDoubleClick|TestTelegramSetup|TestTelegramChannelLinks|TestQueueGrip|TestTrackCopyPolish|TestTelegramRemoveSource|TestTelegramPrivateLinks)' .
+          -run '^(TestSpectrum|TestABLoop|TestStateWriter|TestAppBackgroundPersistence|TestAppWriterTransactionalRollback|TestGapless|TestLibraryWatcher|TestLibraryIndex|TestApplyWatchResult|TestMetadataIndexCache|TestLibraryHealth|TestMultiRoot|TestMultipleLibraryRoots|TestRootIdentity|TestOfflineRoot|TestQueuePlaylist|TestTelegramCache|TestOnlineArt|TestMini|TestNumeric|TestCommand|TestSmart|TestTelegramExport|TestLibraryDiagnostics|TestCue|TestDuplicatePlaylist|TestViewSort|TestBounded|TestPlaylistCover|TestMP4Timing|TestPlaylistOverview|TestOverviewCover|TestCanvasTextContrast|TestLucide|TestPlaybackRootTicket|TestLRCLIB|TestFullscreenLyrics|TestSearchHint|TestLyricsCompactControls|TestMusicBrainz|TestTrackDoubleClick|TestTelegramSetup|TestTelegramChannelLinks|TestQueueGrip|TestTrackCopyPolish|TestTelegramRemoveSource|TestTelegramPrivateLinks)' ./...
 
   build:
     name: Source build (${{ matrix.target }})
@@ -139,7 +139,7 @@ jobs:
         run: |
           go version
           go mod verify
-          go test -mod=readonly -run "$CORE_PATTERN" -count=1 -v -timeout 6m .
+          go test -mod=readonly -run "$CORE_PATTERN" -count=1 -v -timeout 6m ./...
 
 
   tdlib-debian:
@@ -172,4 +172,4 @@ jobs:
       - name: Verify native TDLib automatic discovery and setup
         env:
           NADA_TEST_TDLIB_AUTO: "1"
-        run: go test -mod=readonly -count=1 -timeout 2m -v -run '^(TestTDLibAuto46|TestTelegramSetup|TestTelegramChannelLinks46)' .
+        run: go test -mod=readonly -count=1 -timeout 2m -v -run '^(TestTDLibAuto46|TestTelegramSetup|TestTelegramChannelLinks46)' ./...

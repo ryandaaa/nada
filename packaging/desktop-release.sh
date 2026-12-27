@@ -21,8 +21,8 @@ trap 'rm -rf -- "$work"' EXIT HUP INT TERM
 # .git, profile files, state, credentials, .build directory, or HOME.
 src="$work/src"
 mkdir -p "$src"
-cp ./*.go go.mod go.sum wordmark.svg monogram.svg "$src/"
-cp -R fonts sleeves third_party licenses "$src/"
+cp go.mod go.sum "$src/"
+cp -R cmd internal "$src/"
 export CGO_ENABLED=0 GOTOOLCHAIN=local
 ldflags="-s -w -X github.com/egoist/mygo.packageName=Nada -X github.com/egoist/mygo.packageVersion=$version -X github.com/egoist/mygo.packageIdentifier=io.github.ryandaaa.nada"
 payload="$work/payload"
@@ -69,17 +69,17 @@ if [ "$target_os" = windows ]; then
    END
  END
 RC
-    (cd "$work" && x86_64-w64-mingw32-windres --preprocessor="$(command -v cpp)" --input-format=rc --output-format=coff --target=pe-x86-64 -i nada.rc -o "$src/nada_windows_amd64.syso")
+    (cd "$work" && x86_64-w64-mingw32-windres --preprocessor="$(command -v cpp)" --input-format=rc --output-format=coff --target=pe-x86-64 -i nada.rc -o "$src/cmd/nada/nada_windows_amd64.syso")
     expect_icon=1
   elif [ "${NADA_REQUIRE_WIN_ICON:-0}" = 1 ]; then
     echo "Install binutils-mingw-w64-x86-64 and cpp to embed Windows resources" >&2; exit 1
   else
     echo "Warning: no Windows resource compiler; ZIP includes separate ICO, EXE has no embedded icon" >&2
   fi
-  (cd "$src" && GOOS=windows GOARCH="$arch" go build -mod=readonly -buildvcs=false -trimpath -ldflags="$ldflags -H=windowsgui" -o "$binary" .)
+  (cd "$src" && GOOS=windows GOARCH="$arch" go build -mod=readonly -buildvcs=false -trimpath -ldflags="$ldflags -H=windowsgui" -o "$binary" ./cmd/nada)
   docs="$app"
-  cp README.md fonts/OFL.txt "$docs/"
-  cp -R licenses "$docs/licenses"
+  cp README.md internal/assets/fonts/OFL.txt "$docs/"
+  cp -R internal/assets/licenses "$docs/licenses"
   cat > "$app/OPEN.txt" <<'TXT'
 Extract the entire ZIP before opening Nada.exe. No installer or administrator
 access is required. This executable is not Authenticode signed; Windows may
@@ -91,12 +91,12 @@ else
   app="$payload/Nada.app"
   mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
   binary="$app/Contents/MacOS/Nada"
-  (cd "$src" && GOOS=darwin GOARCH="$arch" go build -mod=readonly -buildvcs=false -trimpath -ldflags="$ldflags" -o "$binary" .)
+  (cd "$src" && GOOS=darwin GOARCH="$arch" go build -mod=readonly -buildvcs=false -trimpath -ldflags="$ldflags" -o "$binary" ./cmd/nada)
   chmod 755 "$binary"
   docs="$app/Contents/Resources"
   cp packaging/nada.icns "$docs/Nada.icns"
-  cp README.md fonts/OFL.txt "$docs/"
-  cp -R licenses "$docs/licenses"
+  cp README.md internal/assets/fonts/OFL.txt "$docs/"
+  cp -R internal/assets/licenses "$docs/licenses"
   cat > "$docs/OPEN.txt" <<'TXT'
 Extract the ZIP and move Nada.app into Applications if desired. This app
 is not Developer ID signed or notarized. macOS can show a Gatekeeper warning;

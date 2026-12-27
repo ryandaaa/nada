@@ -21,9 +21,9 @@ for target in "$@"; do
     printf '\n== Checking %s ==\n' "$target"
     if [ "$os" = windows ]; then
         # Desktop executable without an extra console window. Still unsigned.
-        GOOS="$os" GOARCH="$arch" go build -mod=readonly -buildvcs=false -trimpath -ldflags="-H=windowsgui" -o "$output" .
+        GOOS="$os" GOARCH="$arch" go build -mod=readonly -buildvcs=false -trimpath -ldflags="-H=windowsgui" -o "$output" ./cmd/nada
     else
-        GOOS="$os" GOARCH="$arch" go build -mod=readonly -buildvcs=false -trimpath -o "$output" .
+        GOOS="$os" GOARCH="$arch" go build -mod=readonly -buildvcs=false -trimpath -o "$output" ./cmd/nada
     fi
     details=$(go version -m "$output")
     printf '%s\n' "$details"

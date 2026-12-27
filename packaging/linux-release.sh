@@ -107,13 +107,13 @@ NOTES
 }
 
 mkdir -p "$stage/usr/bin" "$stage/usr/share/doc/nada"
-GOOS=linux GOARCH="$arch" go build -mod=readonly -buildvcs=false -trimpath -ldflags="-s -w" -o "$stage/usr/bin/nada" .
+GOOS=linux GOARCH="$arch" go build -mod=readonly -buildvcs=false -trimpath -ldflags="-s -w" -o "$stage/usr/bin/nada" ./cmd/nada
 chmod 0755 "$stage/usr/bin/nada"
 verify_elf "$stage/usr/bin/nada"
 install -Dm644 packaging/nada.desktop "$stage/usr/share/applications/nada.desktop"
 install -Dm644 packaging/nada.svg "$stage/usr/share/icons/hicolor/scalable/apps/nada.svg"
-install -m644 README.md fonts/OFL.txt "$stage/usr/share/doc/nada/"
-cp -a licenses "$stage/usr/share/doc/nada/"
+install -m644 README.md internal/assets/fonts/OFL.txt "$stage/usr/share/doc/nada/"
+cp -a internal/assets/licenses "$stage/usr/share/doc/nada/"
 for project_license in LICENSE LICENSE.md COPYING; do
     if [[ -f "$project_license" ]]; then
         install -m644 "$project_license" "$stage/usr/share/doc/nada/"

@@ -33,11 +33,23 @@ For a local Debian package you already have, use `sudo apt install ./nada_VERSIO
 ```sh
 go mod verify
 go test ./...
-go build -o nada .
+go build -o nada ./cmd/nada
 ./nada "$HOME/Music"
 ```
 
 On Debian, `sh packaging/debian.sh` creates a local package in `dist` when you explicitly run it. The separate desktop release workflow packages the explicitly requested version after source checks pass; it never replaces an existing published release. Linux uses GTK 3 and PulseAudio or ALSA. The GitHub source CI checks Linux amd64/arm64, Windows amd64 and macOS Intel/Apple Silicon. The source checks also run focused native core tests on standard Windows/macOS runners for this public repository. Cross-builds alone are not proof of runtime behavior on every desktop.
+
+## Source layout
+
+- `cmd/nada`: the executable entry point.
+- `internal/app`: application state, library and queue, playback coordination, Telegram sessions, and native desktop views. These share the private application model and stay in one package.
+- `internal/media`: audio container validation/decoders and ReplayGain.
+- `internal/localfile`: bounded local reads and file identity checks used across the app.
+- `internal/telegram`: Telegram link parsing and validation.
+- `internal/assets`: embedded typefaces, logos, SVG icons, cover fixtures, and license notices.
+- `packaging`, `scripts`, and `.github/workflows`: package builders, smoke tests, and CI.
+
+Go's same-package tests sit with the code under `internal/` so they can test private state without exporting implementation details. Run the whole suite with `go test ./...` from the repository root. Start with [the development map](docs/DEVELOPMENT.md) to find the relevant feature.
 
 ## Listening
 
@@ -148,11 +160,11 @@ Authenticate and explicitly add Saved Messages, a numeric chat ID, an @channel, 
 - NADA_RENDER points to an existing directory for native headless renders. The screenshot fixture uses fictitious metadata and a one-second silent WAV. FIXTURES may point to the three sample photos named with prefixes 15196, 15005 and 14419. No music is included.
 - NADA_TEST_AUDIO points to a directory containing exactly four silent test files (MP3, FLAC, Ogg Vorbis and WAV); additional codec tests generate their own temporary silent fixtures with FFmpeg when available. Use a virtual audio output for tests.
 - NADA_TDJSON enables the TDLib startup test without credentials.
-- NADA_TEST_DBUS=1 enables the MPRIS test inside an isolated session bus. For example, run `dbus-run-session -- env NADA_TEST_DBUS=1 go test -run TestMPRIS .`.
+- NADA_TEST_DBUS=1 enables the MPRIS test inside an isolated session bus. For example, run `dbus-run-session -- env NADA_TEST_DBUS=1 go test -run TestMPRIS ./internal/app`.
 
 <p align="center"><img src="docs/screens/Playlist-Overview-Light.jpg" alt="Native playlist overview" width="100%"></p>
 
-[Milestone gallery](docs/screens) contains historical renders. 06-Light and 06-Dark show the current wordmark. Cover photos in the demo are from Unsplash [night](https://images.unsplash.com/photo-1519608487953-e999c86e7455), [road](https://images.unsplash.com/photo-1500530855697-b586d89ba3ee) and [forest](https://images.unsplash.com/photo-1441974231531-c6227db76b6e). Interface icons: [Lucide](https://lucide.dev/) (ISC, Feather-derived icons MIT), bundled locally with notices in licenses/lucide.txt. The Nada wordmark and monogram are unchanged. Font and dependency notices are in fonts/OFL.txt and licenses/.
+[Milestone gallery](docs/screens) contains historical renders. 06-Light and 06-Dark show the current wordmark. Cover photos in the demo are from Unsplash [night](https://images.unsplash.com/photo-1519608487953-e999c86e7455), [road](https://images.unsplash.com/photo-1500530855697-b586d89ba3ee) and [forest](https://images.unsplash.com/photo-1441974231531-c6227db76b6e). Interface icons: [Lucide](https://lucide.dev/) (ISC, Feather-derived icons MIT), bundled locally with notices in internal/assets/licenses/lucide.txt. The Nada wordmark and monogram are unchanged. Font and dependency notices are in internal/assets/fonts/OFL.txt and internal/assets/licenses/.
 
 ## Offline artwork
 

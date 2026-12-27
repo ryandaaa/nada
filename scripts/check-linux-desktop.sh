@@ -12,7 +12,7 @@ export CGO_ENABLED=0 GOTOOLCHAIN=local
 if [ -n "${NADA_DESKTOP_BINARY:-}" ]; then
     install -m755 "$NADA_DESKTOP_BINARY" "$work/nada"
 else
-    go build -mod=readonly -buildvcs=false -o "$work/nada" .
+    go build -mod=readonly -buildvcs=false -o "$work/nada" ./cmd/nada
 fi
 export WORK="$work" XDG_CONFIG_HOME="$work/config" XDG_CACHE_HOME="$work/cache" XDG_RUNTIME_DIR="$work/runtime"
 export LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=x11 XDG_SESSION_TYPE=x11
