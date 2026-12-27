@@ -14,7 +14,7 @@
 
 Built in Go with MyGo. Its interface is native, not a bundled web engine. Local playback needs no online account. New profiles use local artwork only.
 
-**Current source milestone: 0.3.29.** The screenshots use fictitious metadata and bundled photographs. Source checks do not publish installer packages or releases. Hosted GTK/X11 smoke verified native launch, mini resize (1218×785 → 420×220), restoring the original window and normal close. GNOME Wayland behavior still needs a physical test.
+**Current source milestone: 0.3.30.** The screenshots use fictitious metadata and bundled photographs. Source checks do not publish installer packages or releases. Hosted GTK/X11 smoke verified native launch, mini resize (1218×785 → 420×220), restoring the original window and normal close. GNOME Wayland behavior still needs a physical test.
 
 ## Get started
 
@@ -41,13 +41,17 @@ On Debian, `sh packaging/debian.sh` creates a package in `dist` when you explici
 - Queue with Repeat Off/All/One, persistent shuffle order, drag reorder, Clear and Undo. Save the current and remaining queue as a static playlist without restarting playback.
 - ReplayGain Track/Album uses existing tags and a peak cap. Five-band PCM equalizer (80 Hz, 250 Hz, 1 kHz, 4 kHz, 10 kHz, ±12 dB), presets, stereo pan, pitch-preserving speed 0.5×–2×, volume and mute.
 - Experimental opt-in lossless gapless playback for 2–12 compatible local WAV/FLAC tracks, one continuous decoded PCM timeline at 1×. Optional 2–10 second crossfade overlaps two actual streams, where eligible. Incompatible formats, transport modes or DSP use ordinary transitions.
-- Waveform analysis from the local decoded track, on demand. A–B practice loop marks a track-relative segment (minimum 250 ms) and repeats real decoded audio. Optional local cue markers in the expanded waveform support precise save, rename, seek and remove (up to 16 per track, no automatic playback). They work even when long audio exceeds waveform-analysis limits, retain old labels after a file changes, and refuse stale/offline/unknown active-source seeks. File stat signatures are not content hashes; cues are local-only and omitted from portable backups. Local timed LRC and plain TXT lyrics with import, offset, follow and click-to-seek.
+- Waveform analysis from the local decoded track, on demand. A–B practice loop marks a track-relative segment (minimum 250 ms) and repeats real decoded audio. Optional local cue markers in the expanded waveform support precise save, rename, seek and remove (up to 16 per track, no automatic playback). They work even when long audio exceeds waveform-analysis limits, retain old labels after a file changes, and refuse stale/offline/unknown active-source seeks. File stat signatures are not content hashes; cues are local-only and omitted from portable backups. Local timed LRC and plain TXT lyrics with import, offset, follow and click-to-seek. Manual LRCLIB search sends only the entered title/artist to the service; choose a matching result before fetching and saving lyrics privately for offline use. Immersive fullscreen lyrics can be toggled, follow the active line, support plain text, and seek when timed.
 - Mini player keeps the same session in a compact native window, with optional keep-above request, seek, volume, transport and restore. Actual WM behavior depends on the desktop. Immersive view and optional 24-band source spectrum derived from decoded PCM after EQ. It is not a physical output meter. Sleep timer (minute presets or end-of-track). 
 - Linux MPRIS service exposes transport, track metadata, seek/rate, repeat/shuffle, volume and capability state when a session bus is available. Hosted Linux CI verifies metadata through an actual isolated D-Bus service; desktop widget interaction remains unverified. Explicit seek emits a track-relative MPRIS Seeked signal.
 
 <p align="center"><img src="docs/screens/34-Mini-Player-Dark.jpg" alt="Compact mini player" width="420"></p>
 
 <p align="center"><img src="docs/screens/36-Markers-Dark.jpg" alt="Optional cue markers in expanded waveform" width="100%"></p>
+
+<p align="center"><img src="docs/screens/Fullscreen-Lyrics-Dark.jpg" alt="Synchronized lyrics in the immersive fullscreen player" width="100%"></p>
+
+[Manual LRCLIB search](docs/screens/LRCLIB-Search-Light.jpg) is available in the Lyrics panel.
 
 Playback capabilities depend on formats and active settings. Actual physical DAC/output quality and all desktop window-manager combinations have not been verified. Use the operating system to choose an audio device.
 

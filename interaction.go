@@ -57,6 +57,7 @@ func (a *app) resetPage() {
 	a.anchor = 0
 }
 func (a *app) prepare(c *ui.Context) {
+	a.pollLRCLIB(c)
 	a.pollTelegramExport()
 	if a.telegramExportJob != nil {
 		c.After(100 * time.Millisecond)
@@ -313,6 +314,9 @@ func (s screen) meter() {
 	})
 }
 func (a *app) show(p string) {
+	if p != "Lyrics" {
+		a.cancelLRCLIB()
+	}
 	if p != "Queue" {
 		a.cancelQueueSave()
 	}

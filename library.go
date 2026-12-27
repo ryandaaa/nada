@@ -67,6 +67,7 @@ type settings struct {
 	Position                    time.Duration
 }
 type app struct {
+	lrclibState
 	playlistToolsState
 	cueMarkerState
 	telegramExportState
@@ -530,6 +531,7 @@ func uniqueFront(k string, keys []string) []string {
 	return append([]string{k}, slices.DeleteFunc(keys, func(v string) bool { return v == k })...)
 }
 func (a *app) close() {
+	a.cancelLRCLIB()
 	a.abLoopState = abLoopState{}
 	a.currentSpectrum = nil
 	a.syncGapless()

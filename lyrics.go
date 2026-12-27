@@ -108,6 +108,9 @@ func sidecarLyrics(path string) lyricDocument {
 }
 func lyrics(path string) []line { return sidecarLyrics(path).Lines }
 func (a *app) loadLyrics(k, path string) {
+	if a.lrclibOpen && a.lrclibScope.key != k {
+		a.cancelLRCLIB()
+	}
 	doc := lyricDocument{}
 	if name := a.LyricImports[k]; a.dir != "" && validLyricName(name) {
 		imported := filepath.Join(a.dir, "lyrics", name)
@@ -150,6 +153,19 @@ func (a *app) importLyrics(k, path string) error {
 	if err != nil {
 		return err
 	}
+	return a.importLyricData(k, data, ext)
+}
+
+// Both local-file import and explicitly selected online text use the same
+// validated local content-addressed storage and state-save transaction.
+func (a *app) importLyricData(k string, data []byte, ext string) error {
+	if _, ok := a.songs[k]; !ok {
+		return errors.New("Choose a track first.")
+	}
+	if ext != ".lrc" && ext != ".txt" {
+		return errors.New("Choose an LRC or TXT file.")
+	}
+	var err error
 	if doc := parseLyrics(data, ext == ".lrc"); len(doc.Lines) == 0 {
 		return errors.New("No valid lyrics found in this file.")
 	}
@@ -339,7 +355,12 @@ func (s screen) lyricView() {
 		s.text("Play a track to view its lyrics.").TextColor(s.mut)
 		return
 	}
+	if s.lrclibOpen && s.lrclibScopeValid() {
+		s.lrclibView()
+		return
+	}
 	ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+		s.action("Find lyrics", s.openLRCLIB)
 		s.action("Import lyrics", func() { s.chooseLyrics(s.Last) })
 		if s.LyricImports[s.Last] != "" {
 			s.action("Use sidecar", s.removeLyricsOverride)

@@ -17,11 +17,15 @@ import (
 
 type browserState struct {
 	onlineArtState
-	motion, fade  time.Time
-	mx, my        float32
-	sceneKey      string
-	scene, prior  ui.ImageSource
-	sceneFallback bool
+	motion, fade      time.Time
+	mx, my            float32
+	sceneKey          string
+	scene, prior      ui.ImageSource
+	sceneFallback     bool
+	stageLyricsHidden bool
+	stageLyricKey     string
+	stageLyricIndex   int
+	stageLyricList    ui.ListState
 }
 
 func squareImage(data []byte) image.Image {
@@ -218,6 +222,9 @@ func (s screen) loadScene() {
 
 }
 func (s screen) stage() {
+	if s.sceneKey != s.Last {
+		s.resetStageLyrics()
+	}
 	s.loadScene()
 	c := s.c
 	w, h := c.Size()
@@ -255,14 +262,32 @@ func (s screen) stage() {
 		}
 		ui.Row(c).Absolute().Top(0).Left(0).Size(w, h).Gradient(ui.RGBA(0, 0, 0, .06), ui.RGBA(5, 9, 18, .94), 180)
 		ui.Row(c).Absolute().Top(0).Left(0).Size(w, h).Gradient(ui.RGBA(0, 0, 0, .36), ui.Transparent, 90)
+		if s.stageLyricsVisible() {
+			// Keep timed text legible on bright photographs without adding a
+			// separate panel/card over the artwork.
+			if w >= 1000 {
+				ui.Row(c).Absolute().Top(0).Left(0).Size(w, h).Gradient(ui.Transparent, ui.RGBA(0, 0, 0, .56), 90)
+			} else {
+				ui.Row(c).Absolute().Top(0).Left(0).Size(w, h).Gradient(ui.RGBA(0, 0, 0, .52), ui.Transparent, 180)
+			}
+		}
 		if opacity > 0 {
-			ui.Row(c).Absolute().Top(22).Right(26).Background(s.soft).Radius(24).Opacity(opacity).Children(func() { s.button("Close", "", false, func() { s.full(false) }) })
+			ui.Row(c).Absolute().Top(22).Right(26).Gap(8).Opacity(opacity).AlignItems(ui.Center).Children(func() {
+				s.stageLyricButton()
+				ui.Row(c).Background(s.soft).Radius(24).Children(func() { s.button("Close", "", false, func() { s.full(false) }) })
+			})
 		}
 		size := min(w*.17, h*.24, 240)
 		width := w * .85
-		if s.lyricsTimed && len(s.lyrics) > 0 {
-			width = w * .56
-			ui.Column(c).Absolute().Right(w * .045).Top(h * .36).Width(w * .34).Children(s.lines)
+		if s.stageLyricsVisible() {
+			if w >= 1000 {
+				width = w * .45
+				s.stageLyrics(w*.46, max(120, h-min(float32(170), max(float32(82), h*.16))-138), false)
+			} else {
+				width = w * .90
+				size = min(size, 105)
+				s.stageLyrics(w*.90, max(80, h-340), true)
+			}
 		}
 		ui.Row(c).Absolute().Left(w * .05).Bottom(max(120, h*.14)).Width(width).AlignItems(ui.End).Gap(24).Children(func() {
 			if s.artwork != nil {

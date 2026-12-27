@@ -149,7 +149,7 @@ func (s screen) footer() {
 			if w > 1050 || s.sleepAtEnd || !s.sleepUntil.IsZero() {
 				s.sleepControl()
 			}
-			if w > 1000 {
+			if w > 1000 && !s.immersive {
 				s.button("Lyrics", "", s.panel == "Lyrics", func() { s.switchPanel("Lyrics") })
 			}
 			if w > 1240 && !s.immersive {
