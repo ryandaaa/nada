@@ -61,8 +61,10 @@ func (m metadataOverride) apply(t track) track {
 }
 
 type metadataEditorState struct {
-	metadataBase  map[string]track // raw source tags, not edited display values
-	metadataDraft metadataDraft
+	musicBrainzState
+	metadataArtworkMenuOpen bool
+	metadataBase            map[string]track // raw source tags, not edited display values
+	metadataDraft           metadataDraft
 }
 
 type metadataDraft struct {
@@ -100,6 +102,10 @@ func (a *app) originalTrack(k string) track {
 }
 
 func (a *app) openMetadata(k string) {
+	a.cancelMusicBrainz()
+	a.metadataArtworkMenuOpen = false
+	a.mbChosenRelease = ""
+	a.mbChosenAlbum = ""
 	d := metadataDraft{}
 	if k != "" {
 		if _, ok := a.songs[k]; ok {
@@ -154,6 +160,10 @@ func (a *app) openMetadata(k string) {
 }
 
 func (a *app) finishMetadata() {
+	a.cancelMusicBrainz()
+	a.metadataArtworkMenuOpen = false
+	a.mbChosenRelease = ""
+	a.mbChosenAlbum = ""
 	keys := a.metadataDraft.keys
 	a.metadataDraft = metadataDraft{}
 	if len(keys) == 1 {
@@ -459,11 +469,18 @@ func (s screen) metadataEditor() {
 		return
 	}
 	bulk := len(d.keys) > 1
+	if s.mbOpen && s.mbScopeValid() {
+		s.musicBrainzView()
+		return
+	}
 	ui.Scroll(c.Key("metadata-fields")).Grow(1).Basis(0).Gap(15).Scrollbars(false).Children(func() {
 		if bulk {
 			s.head(fmt.Sprintf("%d tracks", len(d.keys)))
 		}
 		ui.Text(c, "Changes are saved in Nada only. Original audio files stay unchanged.").Font("Onest").FontSize(12).TextColor(s.mut)
+		if !bulk {
+			s.action("Find metadata", s.openMusicBrainz)
+		}
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 			if d.preview != nil {
 				ui.Image(c, d.preview).Size(76, 76).Radius(10).Fit(ui.Cover).Label("Artwork preview")
@@ -471,14 +488,7 @@ func (s screen) metadataEditor() {
 				ui.Row(c).Size(76, 76).Radius(10).Background(s.soft).Center().Children(func() { ui.Icon(c, symbols["Nada"]).Size(26, 26).TextColor(s.mut) })
 			}
 			ui.Column(c).Grow(1).Basis(0).Gap(5).Children(func() {
-				s.action("Choose artwork", s.pickMetadataArt)
-				hasArt := len(d.art) > 0
-				for _, k := range d.keys {
-					hasArt = hasArt || s.MetadataOverrides[k].Art != ""
-				}
-				if hasArt && !d.removeArt {
-					s.action("Use original artwork", func() { d.art = nil; d.preview = nil; d.removeArt = true; d.message = "" })
-				}
+				s.metadataArtworkMenu(bulk)
 			})
 		})
 		if bulk {

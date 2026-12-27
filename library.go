@@ -531,6 +531,7 @@ func uniqueFront(k string, keys []string) []string {
 	return append([]string{k}, slices.DeleteFunc(keys, func(v string) bool { return v == k })...)
 }
 func (a *app) close() {
+	a.cancelMusicBrainz()
 	a.cancelLRCLIB()
 	a.abLoopState = abLoopState{}
 	a.currentSpectrum = nil

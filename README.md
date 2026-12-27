@@ -14,7 +14,7 @@
 
 Built in Go with MyGo. Its interface is native, not a bundled web engine. Local playback needs no online account. New profiles use local artwork only.
 
-**Current source milestone: 0.3.30.** The screenshots use fictitious metadata and bundled photographs. Source checks remain separate from the explicit desktop release workflow. Hosted GTK/X11 smoke verified native launch, mini resize (1218×785 → 420×220), restoring the original window and normal close. GNOME Wayland behavior still needs a physical test.
+**Current source milestone: 0.3.30.** Main also contains unreleased interface and metadata lookup improvements. The screenshots use fictitious metadata and bundled photographs. Source checks remain separate from the explicit desktop release workflow. Hosted GTK/X11 smoke verified native launch, mini resize (1218×785 → 420×220), restoring the original window and normal close. GNOME Wayland behavior still needs a physical test.
 
 ## Get started
 
@@ -66,6 +66,8 @@ On Debian, `sh packaging/debian.sh` creates a local package in `dist` when you e
 Playback capabilities depend on formats and active settings. Actual physical DAC/output quality and all desktop window-manager combinations have not been verified. Use the operating system to choose an audio device.
 
 ## Library
+
+In the editor, manual MusicBrainz lookup can fill a single track’s title, artist, album, album artist, year, genre and known sequence numbers. Select a recording/release and review the local draft before saving. Optionally fetch its front cover from Cover Art Archive. Only explicitly entered title/artist or selected release identity is sent; no audio uploads, unattended bulk lookup, or original media changes. Double-click the main song row to play (single-click still opens details).
 
 <table>
   <tr>

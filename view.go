@@ -28,6 +28,8 @@ func (a *app) view(c *ui.Context) {
 	if !a.modal && !a.commandOpen && c.Shortcut(0, ui.KeyEscape) {
 		if a.mini {
 			a.exitMini()
+		} else if a.metadataArtworkMenuOpen {
+			a.metadataArtworkMenuOpen = false
 		} else if a.panel == "Edit metadata" {
 			a.finishMetadata()
 		} else if a.editing {
@@ -314,7 +316,13 @@ func (s screen) row(i int, k string) {
 				s.text(fmt.Sprint(i + 1)).TextColor(s.mut)
 			}
 		})
-		ui.Row(c).Grow(1).Basis(0).Height(44).AlignItems(ui.Center).Focusable().Label("Details " + t.Title).Cursor(ui.CursorPointer).OnClick(func() { s.choose(i, k) }).Children(func() {
+		detail := ui.Row(c.Key("track-detail:" + k)).Grow(1).Basis(0).Height(44).AlignItems(ui.Center).Focusable().Label("Details " + t.Title).Cursor(ui.CursorPointer)
+		if detail.DoubleClicked() && !offline && s.mods&(ui.Ctrl|ui.Shift|ui.Cmd) == 0 {
+			s.play(k)
+		} else if detail.Clicked() {
+			s.choose(i, k)
+		}
+		detail.Children(func() {
 			title := s.text(t.Title).Font("Onest Bold").Grow(1.4).Basis(0)
 			if offline {
 				title.TextColor(s.mut)

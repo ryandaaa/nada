@@ -59,6 +59,7 @@ func (a *app) resetPage() {
 	a.anchor = 0
 }
 func (a *app) prepare(c *ui.Context) {
+	a.pollMusicBrainz(c)
 	a.pollLRCLIB(c)
 	a.pollTelegramExport()
 	if a.telegramExportJob != nil {
@@ -316,6 +317,10 @@ func (s screen) meter() {
 	})
 }
 func (a *app) show(p string) {
+	if p != "Edit metadata" {
+		a.metadataArtworkMenuOpen = false
+		a.cancelMusicBrainz()
+	}
 	a.lyricsMenuOpen = false
 	if p != "Lyrics" {
 		a.cancelLRCLIB()
